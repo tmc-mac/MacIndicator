@@ -191,6 +191,8 @@ def main(argv=None):
     ap.add_argument("--combine-start", default=ld.COMBINE_CHAIN_START)
     ap.add_argument("--rules-since", default=ld.RULES_SINCE_DAY, help="first complete TradeDay under the current rule set (pass probability)")
     ap.add_argument("--target-date", default=ld.TARGET_DATE)
+    ap.add_argument("--today", default=None, help="calendar date YYYY-MM-DD the run treats as today (default: the UTC date); "
+                    "after the week's Friday, weekdays with no journal are reported as missing, not as 'not over'")
     a = ap.parse_args(argv)
     office = os.path.abspath(a.out) if a.out else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
@@ -219,6 +221,16 @@ def main(argv=None):
     week_over = last == all_days[-1] and (last < fri or not complete[last])
     week_over = not week_over                      # True when the week is finished in the data
     missing = [d for d in wdays if not complete[d]]
+    # 11/28: a week whose Friday is past on the calendar is over even when the journal stopped arriving;
+    # its weekdays with no journal are reported as missing (the card said "not over" for W48, 4 days absent)
+    today = a.today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    nojournal = []
+    if not week_over and today > fri:
+        d0 = datetime.date.fromisoformat(mon)
+        nojournal = [(d0 + datetime.timedelta(days=i)).isoformat() for i in range(5)]
+        nojournal = [d for d in nojournal if d not in wdays]
+        if nojournal:
+            week_over = True
     pw = prev_week(week)
     pdays = [d for d in all_days if week_of(d) == pw]
     ws = week_stats([t for t in upto if t["tradeDay"] in wdays], wdays)
@@ -263,7 +275,7 @@ def main(argv=None):
 
     # ---- decisions (at most 3): experiments at a verdict first, then leak classes over the weekly threshold
     statuses = {e["id"]: e["status"] for e in ld.read_register(os.path.join(office, "LOOPHOLES.md"))}
-    partial = (not week_over) or bool(missing)
+    partial = (not week_over) or bool(missing) or bool(nojournal)
     dec, quiet = decision_items(xs, lw, statuses, partial)
     dropped = max(0, len(dec) - MAX_DECISIONS)
     dec = dec[:MAX_DECISIONS]
@@ -278,8 +290,10 @@ def main(argv=None):
 
     # ---- the card
     L = ["# Weekly card: %s (TradeDays %s to %s)" % (week, wdays[0], last), ""]
-    if not week_over or missing:
+    if not week_over or missing or nojournal:
         why = []
+        if nojournal:
+            why.append("no journal for %s (%d of 5 TradeDays have data; the journal upload stopped)" % (", ".join(nojournal), len(wdays)))
         if not week_over:
             why.append("the week is not over: %d of 5 TradeDays so far" % len(wdays))
         if missing:

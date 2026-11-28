@@ -1277,51 +1277,52 @@
    "id": "R-09",
    "text": "Edge r1.8 (phone-server security fix, after-exit recorder, wrong-key lockout, optional read-only mode) is built, reviewed and sent but not installed",
    "recommendation": null
+  },
+  {
+   "id": "R-10",
+   "text": "The journal upload stopped: no TradeDay since 11/23 can be measured",
+   "recommendation": "Restart the journal upload on the server (or have MacMillionz push 11/24-11/27) and confirm the bot was LIVE those days."
   }
  ],
  "flags": [],
  "weekly": {
-  "week": "2026-W47",
+  "week": "2026-W48",
   "days": [
-   "2026-11-16",
-   "2026-11-17",
-   "2026-11-18",
-   "2026-11-19",
-   "2026-11-20"
+   "2026-11-23"
   ],
-  "complete": false,
-  "net": -240.38,
-  "trades": 68,
-  "netPerDay": -48.08,
-  "fullStops": 11,
-  "fullStopsPer10": 1.6,
-  "lossToWin": 1.83,
-  "fees": 248.88,
+  "complete": true,
+  "net": -365.1,
+  "trades": 10,
+  "netPerDay": -365.1,
+  "fullStops": 3,
+  "fullStopsPer10": 3.0,
+  "lossToWin": 1.85,
+  "fees": 36.6,
   "bestDay": {
-   "day": "2026-11-17",
-   "net": 665.78
+   "day": "2026-11-23",
+   "net": -365.1
   },
   "worstDay": {
-   "day": "2026-11-18",
-   "net": -788.58
+   "day": "2026-11-23",
+   "net": -365.1
   },
-  "worstStopStreak": 2,
-  "mostStopsInDay": 4,
+  "worstStopStreak": 1,
+  "mostStopsInDay": 3,
   "bySession": {
    "asia": {
-    "net": 514.08,
-    "trades": 37,
-    "fullStops": 4
+    "net": -338.64,
+    "trades": 4,
+    "fullStops": 1
    },
    "london": {
-    "net": -1062.66,
-    "trades": 26,
-    "fullStops": 6
+    "net": -26.46,
+    "trades": 6,
+    "fullStops": 2
    },
    "ny": {
-    "net": 308.2,
-    "trades": 5,
-    "fullStops": 1
+    "net": 0.0,
+    "trades": 0,
+    "fullStops": 0
    },
    "late": {
     "net": 0.0,
@@ -1330,24 +1331,24 @@
    }
   },
   "previous": {
-   "week": "2026-W46",
-   "net": 1031.46,
-   "trades": 69,
-   "netPerDay": 206.29,
-   "fullStopsPer10": 0.6,
-   "lossToWin": 1.33
+   "week": "2026-W47",
+   "net": -240.38,
+   "trades": 68,
+   "netPerDay": -48.08,
+   "fullStopsPer10": 1.6,
+   "lossToWin": 1.83
   },
   "passProbability": {
-   "current": null,
-   "n": 9,
+   "current": 0.007,
+   "n": 11,
    "needDays": 10,
-   "daysLeft": 7,
+   "daysLeft": 5,
    "resamples": 5000,
    "rulesSince": "2026-11-09",
-   "why": "needs 10 days under the current rules, have 9",
+   "why": null,
    "reference": {
-    "p": 0.021,
-    "n": 37,
+    "p": 0.015,
+    "n": 39,
     "label": "old rules, for reference"
    }
   },
@@ -1372,43 +1373,33 @@
     "contracts": 3,
     "started": 20,
     "passed": 0,
-    "breached": 7,
-    "open": 13,
-    "medianDaysToBreach": 5
+    "breached": 6,
+    "open": 14,
+    "medianDaysToBreach": 4.5
    }
   ],
   "readiness": {
-   "need": 2208.92,
-   "avgPerDay": 30.67,
+   "need": 2574.02,
+   "avgPerDay": 42.6,
    "avgDays": 10,
-   "daysAtAverage": 73,
-   "text": "To pass, the current chain needs $2,208.92 in 73 more days at the last 10 days' average of +$30.67 per day (n=10 days, small)."
+   "daysAtAverage": 61,
+   "text": "To pass, the current chain needs $2,574.02 in 61 more days at the last 10 days' average of +$42.60 per day (n=10 days, small)."
   },
   "leaks": [
    {
     "id": "L-01",
-    "n": 16,
-    "usd": -3133.56
-   },
-   {
-    "id": "L-12",
-    "n": 7,
-    "usd": -705.12
-   },
-   {
-    "id": "L-07",
-    "n": 2,
-    "usd": -308.82
+    "n": 5,
+    "usd": -796.8
    }
   ],
   "nearMiss": {
    "id": "L-13",
-   "n": 2,
-   "usd": -487.32,
+   "n": 0,
+   "usd": 0,
    "note": "of which: inside the L-01 / L-07 dollars"
   },
   "decisions": [],
-  "decisionsEditedByHand": true,
-  "card": "office/reviews/weekly/2026-W47.md"
+  "decisionsEditedByHand": false,
+  "card": "office/reviews/weekly/2026-W48.md"
  }
 }
