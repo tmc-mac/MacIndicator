@@ -51,8 +51,15 @@ def circ(x, y, r, fill, stroke="none", sw=0):
     return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>'
 
 
+BAD_CANDLES = []
+ALL_CANDLES = [0]
+
+
 def candle(x, w, o, h, l, c, Y, live=False, ghost=False):
     """one candlestick, x = centre"""
+    ALL_CANDLES[0] += 1
+    if not (l <= min(o, c) and h >= max(o, c)):
+        BAD_CANDLES.append((o, h, l, c))
     col = BULL if c > o else BEAR if c < o else OPENC
     out = [ln(x, Y(h), x, Y(l), col, 2.5 if w > 30 else 2)]
     top, bot = Y(max(o, c)), Y(min(o, c))
@@ -138,8 +145,8 @@ def s1():
     b.append(t(0, 290, "a Candle", 76, 900, INK, "start", "head"))
     b.append(t(0, 375, "&amp; The Two States", 76, 900, LEVEL, "start", "head"))
     b.append(t(0, 440, "Learn to READ price: what state is it in?", 24, 400, DIM))
-    b.append(chip(0, 500, "4HR CHART = THE MAIN DRIVER", TREND, 14, anchor="start"))
-    b.append(chip(330, 500, "1HR CHART = THE INTRADAY CHART", TREND, 14, anchor="start"))
+    b.append(chip(0, 500, "4HR CHART = THE MAIN DRIVER · each candle = 4 hours", TREND, 14, anchor="start"))
+    b.append(chip(0, 544, "1HR CHART = THE INTRADAY CHART · inside the day", TREND, 14, anchor="start"))
     return svg(W, H, "".join(b))
 
 
@@ -149,8 +156,8 @@ def s2():
     b = [frame(0, 0, 585, 440, "CHART A"), frame(615, 0, 585, 440, "CHART B")]
     # A: uptrend, trendline across the lows: line(i) = 100 + 5i, touches at i=0,3,6
     Y = P(94, 150, 60, 380)
-    cs = [(104, 110, 100, 108), (108, 115, 106, 107), (107, 117, 111, 115), (115, 121, 115, 117),
-          (117, 126, 121, 124), (124, 131, 126, 128), (128, 134, 130, 133), (133, 141, 137, 139)]
+    cs = [(104, 110, 100, 108), (108, 115, 106, 107), (111.5, 117, 111, 115), (115, 121, 115, 117),
+          (121.5, 126, 121, 124), (126.5, 131, 126, 128), (130.5, 134, 130, 133), (137.5, 141, 137, 139)]
     xs = [70 + i * 58 for i in range(8)]
     for i, (o, h, l, c) in enumerate(cs):
         line_at = 100 + 5 * i
@@ -214,8 +221,8 @@ def anatomy(bull):
     b.append(t(X + 110, Y(l) + 8, "WICK", 20, 800, INK, "start", "head"))
     b.append(t(X + 176, Y(l) + 8, f"a push-back by the losing side ({lose})", 16, 400, DIM))
     # HIGH/LOW ticks
-    b.append(t(X - 70, Y(h) + 5, "HIGH", 12, 700, FAINT, "end", "mono", 0.12))
-    b.append(t(X - 70, Y(l) + 5, "LOW", 12, 700, FAINT, "end", "mono", 0.12))
+    b.append(t(X - 70, Y(h) + 5, "HIGH", 14, 700, DIM, "end", "mono", 0.12))
+    b.append(t(X - 70, Y(l) + 5, "LOW", 14, 700, DIM, "end", "mono", 0.12))
     b.append(chip(40, 46, "BULLISH CANDLE · BUYERS WON" if bull else "BEARISH CANDLE · SELLERS WON", col, 14))
     n = 3 if bull else 4
     check(n, "open at the bottom of the body" if bull else "open at the top of the body", (o < c) if bull else (o > c))
@@ -261,6 +268,11 @@ def order(bull):
         lines.append(cur)
         for k, s in enumerate(lines):
             b.append(t(cx, 410 + k * 22 - (len(lines) - 1) * 11, s, 17, 800, INK, "middle", "head"))
+        if i == 1:
+            b.append(t(cx, 352, ("red" if bull else "green") + " for now:", 13, 700, DIM, "middle"))
+            b.append(t(cx, 370, "its life is not finished", 13, 400, DIM, "middle"))
+        if i == 2:
+            b.append(t(cx, 445, "(takes back the open)", 13, 400, DIM, "middle"))
         b.append(t(x0 + pw - 14, 36, "LIVE" if i < 4 else "FINISHED", 11, 700, (FAINT if i < 4 else BULL if bull else BEAR), "end", "mono", 0.16))
         if i < 4:
             b.append(ln(x0 + pw + 1, 225, x0 + pw + 13, 225, DIM, 2, extra='marker-end="url(#arr)"'))
@@ -290,19 +302,19 @@ def s7():
     b = [frame(0, 0, 900, 450, "PRICE INSIDE ONE 4HR CANDLE"), frame(930, 0, 270, 450, "THE 4HR CANDLE IT MAKES")]
     path = [(0, 100), (0.6, 98), (1.1, 99), (1.8, 95.5), (2.4, 96.6), (3.0, 92.4), (3.5, 93.6), (4.0, 90),
             (4.6, 93.2), (5.1, 92.2), (5.8, 96.8), (6.3, 95.9), (6.9, 100.8), (7.3, 99.9), (7.9, 104.5),
-            (8.5, 103.2), (9.2, 109), (9.8, 107.6), (10.6, 113.5), (11.2, 112.2), (12, 118)]
+            (8.5, 103.2), (9.2, 109), (9.8, 107.6), (10.6, 113.5), (11.2, 112.2), (12, 118), (12.4, 116.5)]
     Y = P(86, 122, 60, 400)
-    X = lambda tt: 40 + tt / 12 * 820
+    X = lambda tt: 40 + tt / 12.4 * 820
     # control zones: until the reclaim cross / after
     cross_t = None
     for (t0, p0), (t1, p1) in zip(path, path[1:]):
         if p0 < 100 <= p1 and t0 > 4:
             cross_t = t0 + (100 - p0) / (p1 - p0) * (t1 - t0); break
     b.append(rect(X(0), 50, X(cross_t) - X(0), 360, BEAR, extra='fill-opacity="0.07"'))
-    b.append(rect(X(cross_t), 50, X(12) - X(cross_t), 360, BULL, extra='fill-opacity="0.07"'))
+    b.append(rect(X(cross_t), 50, X(12.4) - X(cross_t), 360, BULL, extra='fill-opacity="0.07"'))
     b.append(t(X(0) + 14, 384, "SELLERS IN CONTROL", 14, 700, BEAR, "start", "mono", 0.12))
-    b.append(t(X(12) - 10, 384, "BUYERS IN CONTROL", 14, 700, BULL, "end", "mono", 0.12))
-    b.append(ln(X(0), Y(100), X(12), Y(100), OPENC, 1.5, "7 5"))
+    b.append(t(X(12.4) - 10, 384, "BUYERS IN CONTROL", 14, 700, BULL, "end", "mono", 0.12))
+    b.append(ln(X(0), Y(100), X(12.4), Y(100), OPENC, 1.5, "7 5"))
     b.append(t(X(0) + 4, Y(100) - 10, "OPEN", 13, 700, OPENC, "start", "mono", 0.12))
     pts = " ".join(f"{X(a):.1f},{Y(p):.1f}" for a, p in path)
     b.append(f'<polyline points="{pts}" fill="none" stroke="{INK}" stroke-width="3" stroke-linejoin="round"/>')
@@ -318,8 +330,9 @@ def s7():
     b.append(t(X(cross_t) - 46, Y(100) - 86, "takes back the open:", 16, 400, INK, "end"))
     b.append(t(X(cross_t) - 46, Y(100) - 64, "control changes hands", 16, 700, INK, "end"))
     # expansion
-    b.append(badge(X(11.6), Y(118) + 2, "3", BULL, BG, 12))
-    b.append(t(X(11.6) - 20, Y(118) + 8, "EXPANSION", 16, 800, BULL, "end"))
+    b.append(badge(X(12), Y(118) - 22, "3", BULL, BG, 12))
+    b.append(t(X(12) - 20, Y(118) - 16, "EXPANSION", 16, 800, BULL, "end"))
+    b.append(t(X(12) - 20, Y(118) + 4, "price runs away from the open", 14, 400, INK, "end"))
     # the resulting candle: same open, low, high, close as the path
     o, h, l, c = path[0][1], max(p for _, p in path), min(p for _, p in path), path[-1][1]
     b.append(candle(1065, 64, o, h, l, c, Y))
@@ -327,8 +340,8 @@ def s7():
     b.append(t(1065, 432, "same open, low, high, close", 13, 400, DIM, "middle"))
     check(7, "extreme (90) comes before the reclaim (t=%.2f)" % cross_t, 4.0 < cross_t)
     check(7, "price is below the open from the start until the reclaim", all(p <= 100 for tt, p in path if 0 < tt < cross_t))
-    check(7, "after the reclaim price expands to new highs (118 > open)", path[-1][1] == h and h > 100)
-    check(7, "right-hand candle OHLC equals the path (o100 h118 l90 c118)", (o, h, l, c) == (100, 118, 90, 118))
+    check(7, "after the reclaim price expands to new highs (118 > open)", h == 118 and h > 100)
+    check(7, "right-hand candle OHLC equals the path (o100 h118 l90 c116.5), with a top wick", (o, h, l, c) == (100, 118, 90, 116.5) and h > c)
     return svg(W, H, "".join(b))
 
 
@@ -354,21 +367,26 @@ def s8():
     Y = P(88, 136, 60, 420)
     fol = (126, 128.5, 114, 118)
     b.append(pair(fol, Y, True, 240, 470, 96, True, 790))
-    b.append(ln(560, Y(126), 790, Y(126), OPENC, 1.5, "7 5"))
-    b.append(t(790, Y(126) + 20, "FOLLOWER OPEN", 13, 700, OPENC, "end", "mono", 0.1))
+    b.append(ln(240 + 48, Y(126), 470 - 48, Y(126), OPENC, 1.5, "7 5"))
+    b.append(ln(470 + 48, Y(126), 790, Y(126), OPENC, 1.5, "7 5"))
+    b.append(t(790, Y(126) + 20, "FOLLOWER OPEN = LEAD CLOSE", 13, 700, OPENC, "end", "mono", 0.1))
     b.append(t(240, Y(96) + 52, "LEAD", 24, 900, INK, "middle", "head"))
     b.append(t(240, Y(96) + 74, "the previous 4HR candle", 14, 400, DIM, "middle"))
     b.append(chip(240, 30, "FINISHED", DIM, 13, anchor="middle"))
     b.append(t(470, Y(114) + 52, "FOLLOWER", 24, 900, INK, "middle", "head"))
     b.append(t(470, Y(114) + 74, "the current 4HR candle", 14, 400, DIM, "middle"))
-    b.append(chip(470, 30, "ALIVE · LIVING ITS STAGES", BULL, 13, anchor="middle"))
-    items = [("LEAD HIGH &amp; LOW", LEVEL), ("FOLLOWER OPEN", OPENC), ("WEEKLY OPEN / HIGH / LOW", INK),
-             ("PDH / PDL", INK), ("DAILY OPEN", INK)]
-    for k, (s, col) in enumerate(items):
+    b.append(chip(470, 30, "ALIVE · LIVING ITS STAGES", TREND, 13, anchor="middle"))
+    items = [("LEAD HIGH &amp; LOW", LEVEL, "on the chart"), ("FOLLOWER OPEN", OPENC, "on the chart"),
+             ("WEEKLY OPEN / HIGH / LOW", INK, "this week"), ("PDH / PDL", INK, "previous day high / low"),
+             ("DAILY OPEN", INK, "the price where today opened")]
+    for k, (s, col, sub) in enumerate(items):
         y = 78 + k * 64
-        b.append(ln(878, y, 930, y, col, 2.5, "9 6" if col == LEVEL else ("7 5" if col == OPENC else None)))
+        if col == INK:
+            b.append(circ(904, y, 5, INK))
+        else:
+            b.append(ln(878, y, 930, y, col, 2.5, "9 6" if col == LEVEL else "7 5"))
         b.append(t(944, y + 6, s, 16, 700, INK))
-    b.append(t(944, 78 + 3 * 64 + 26, "previous day high / low", 13, 400, DIM))
+        b.append(t(944, y + 28, sub, 13, 400, DIM))
     check(8, "follower is still inside the lead's range (alive, not decided)", fol[1] <= LEAD[1] and fol[2] >= LEAD[2])
     check(8, "follower opens where the lead closed (126)", fol[0] == LEAD[3])
     return svg(W, H, "".join(b))
@@ -380,9 +398,9 @@ def readout(x, y, rows, verdict, vcol, w=340):
     b = [frame(x, y, w, h, "STATE READOUT")]
     for k, (ok, s) in enumerate(rows):
         yy = y + 62 + k * 40
-        col = BULL if ok else BEAR
+        col = FAINT if ok is None else BULL if ok else BEAR
         b.append(circ(x + 30, yy - 5, 11, col))
-        b.append(t(x + 30, yy, "✓" if ok else "✗", 14, 800, BG, "middle"))
+        b.append(t(x + 30, yy, "•" if ok is None else "✓" if ok else "✗", 14, 800, BG, "middle"))
         b.append(t(x + 52, yy, s, 16, 700, INK))
     b.append(chip(x + w / 2, y + h - 34, verdict, vcol, 18, h=38, fill_op=0.18, anchor="middle", w=w - 40))
     return "".join(b)
@@ -405,7 +423,7 @@ def s9():
     b.append(t(570, Y(138) + 28, "above the lead high", 15, 400, INK))
     b.append(t(570, Y(138) + 48, "= ACCEPTANCE", 15, 800, BULL, "start", "mono"))
     b.append(t(410, 440, "Down moves are the mirror: a close BELOW the lead low.", 13, 400, DIM, "middle"))
-    b.append(readout(850, 40, [(True, "Same life as the lead"), (True, "Closed above the lead high")], "CONTINUATION", BULL))
+    b.append(readout(850, 40, [(True, "Same life as the lead"), (None, "Traded above the lead high"), (True, "Closed above the lead high")], "CONTINUATION", BULL))
     check(9, "follower close 138 > lead high 130", fol[3] > LEAD[1])
     check(9, "follower lives the lead's life: bullish, opens, makes its low, then its high", fol[3] > fol[0] and fol[2] < fol[0])
     return svg(W, H, "".join(b))
@@ -426,7 +444,17 @@ def s10():
     b.append(ln(500, Y(128), 560, Y(118), INK, 2))
     b.append(t(570, Y(118) + 6, "CLOSE back inside", 18, 800, INK))
     b.append(t(570, Y(118) + 28, "below the lead high", 15, 400, INK))
-    b.append(readout(850, 40, [(True, "Traded above the lead high"), (False, "Closed above the lead high")], "CORRECTIVE", LEVEL))
+    b.append(readout(850, 0, [(True, "Same life as the lead"), (None, "Traded above the lead high"), (False, "Closed above the lead high")], "CORRECTIVE", LEVEL))
+    # item 7: visit vs acceptance at ANY key level
+    b.append(frame(850, 262, 340, 188, "AT ANY KEY LEVEL"))
+    Ym = P(92, 116, 300, 420)
+    b.append(ln(870, Ym(105), 1170, Ym(105), LEVEL, 2, "7 5"))
+    vis = (100, 110, 96, 102); acc = (101, 112, 99, 109)
+    b.append(candle(950, 30, *vis, Ym)); b.append(candle(1090, 30, *acc, Ym))
+    b.append(t(950, 440, "VISIT", 13, 800, LEVEL, "middle", "mono", 0.08))
+    b.append(t(1090, 440, "ACCEPTANCE = the CLOSE", 13, 800, BULL, "middle", "mono"))
+    check(10, "mini panel: visit wick through 105 (high 110) and close back inside (102)", vis[1] > 105 and vis[3] < 105)
+    check(10, "mini panel: acceptance closes beyond 105 (109)", acc[3] > 105)
     check(10, "follower high 136 > lead high 130 (it visits above)", fol[1] > LEAD[1])
     check(10, "follower close 128 <= lead high 130 (no acceptance)", fol[3] <= LEAD[1])
     return svg(W, H, "".join(b))
@@ -451,13 +479,16 @@ def s11():
     b.append(ln(600, Y2(LEAD[2]), 1180, Y2(LEAD[2]), LEVEL, 2.5, "9 6"))
     b.append(t(1180, Y2(LEAD[1]) - 10, "LEAD HIGH", 13, 800, LEVEL, "end", "mono", 0.1))
     b.append(t(1180, Y2(LEAD[2]) + 22, "LEAD LOW", 13, 800, LEVEL, "end", "mono", 0.1))
+    b.append(badge(700 - 38, Y2(129), "1", INK, BG, 11)); b.append(badge(700 + 2 * 95 - 38, Y2(108), "2", INK, BG, 11))
     for k, cdl in enumerate(hrs):
         b.append(candle(700 + k * 95, 44, *cdl, Y2))
         b.append(t(700 + k * 95, Y2(cdl[2]) + 22, f"1HR #{k + 1}", 12, 700, FAINT, "middle", "mono"))
     b.append(t(1080, Y2(124), "chops up", 15, 700, INK, "middle"))
     b.append(t(1080, Y2(124) + 20, "and down", 15, 700, INK, "middle"))
     b.append(t(1080, Y2(124) + 40, "inside the range", 15, 700, INK, "middle"))
-    b.append(t(275, 432, "Wrong life: high first, then low.", 16, 700, INK, "middle"))
+    b.append(badge(330, Y(129), "1", INK, BG, 11)); b.append(badge(330, Y(108), "2", INK, BG, 11))
+    b.append(t(280, 422, "The lead lived LOW then HIGH.", 15, 700, INK, "middle"))
+    b.append(t(280, 442, "The follower lived HIGH then LOW: out of harmony.", 15, 700, INK, "middle"))
     agg = (hrs[0][0], max(x[1] for x in hrs), min(x[2] for x in hrs), hrs[-1][3])
     check(11, "the four 1HR candles add up to the 4HR follower (o126 h129 l108 c114)", agg == fol)
     check(11, "follower stays inside the lead's range (129 <= 130, 108 >= 96)", fol[1] <= LEAD[1] and fol[2] >= LEAD[2])
@@ -496,6 +527,7 @@ def s12():
             b.append(badge(cx - 50, Y(120), "1", INK, BG, 10)); b.append(badge(cx - 50, Y(140), "2", INK, BG, 10))
         elif i == 2:
             b.append(ln(x0 + 20, Y(130), x0 + cw - 20, Y(130), LEVEL, 2, "8 5"))
+            b.append(t(x0 + cw - 20, Y(130) - 8, "LEAD HIGH", 11, 700, LEVEL, "end", "mono"))
             ok = (126, 140, 121, 137); no = (126, 137, 121, 128)
             b.append(candle(cx - 55, 40, *ok, Y)); b.append(candle(cx + 55, 40, *no, Y))
             b.append(t(cx - 55, Y(121) + 26, "CLOSED ABOVE", 11, 800, BULL, "middle", "mono"))
@@ -526,26 +558,29 @@ def s13():
     qs = ["1. A trendline shows ________.", "    A level is where ________ happen.",
           "2. In a bullish candle, which comes first:", "    the LOW or the HIGH?",
           "3. What is a reclaim?", "",
-          "4. Look at picture A. What state is", "    the follower in?",
-          "5. Look at picture B. What state is", "    the follower in?"]
+          "4. Pictures A, B and C: which one shows", "    the CONTINUATION state?",
+          "5. Which picture shows only a VISIT", "    to the lead high?"]
     y = 62
     for k, q in enumerate(qs):
         if q:
             b.append(t(30, y, q.replace("    ", ""), 19, 700 if not q.startswith("    ") else 700, INK if not q.startswith("    ") else INK, "start", extra=('dx="22"' if q.startswith("    ") else "")))
         y += 27 if k % 2 == 0 else 37
-    for j, (fol, lab) in enumerate([((126, 136, 121, 128), "A"), ((126, 142, 120, 138), "B")]):
-        x0 = 690 + j * 250
-        b.append(frame(x0, 40, 230, 290))
-        Y = P(90, 146, 80, 300)
-        b.append(t(x0 + 18, 78, lab, 24, 900, LEVEL, "start", "head"))
-        b.append(ln(x0 + 14, Y(130), x0 + 216, Y(130), LEVEL, 2, "7 5"))
-        b.append(t(x0 + 16, Y(130) - 8, "LEAD HIGH", 11, 700, LEVEL, "start", "mono"))
-        b.append(candle(x0 + 75, 40, *LEAD, Y)); b.append(candle(x0 + 155, 40, *fol, Y, ))
-        b.append(t(x0 + 75, Y(96) + 22, "LEAD", 11, 700, DIM, "middle", "mono", 0.1))
-        b.append(t(x0 + 155, Y(fol[2]) + 22, "FOLLOWER", 11, 700, DIM, "middle", "mono", 0.1))
-    check(13, "quiz picture A is a visit (high 136 > 130, close 128 <= 130)", 136 > LEAD[1] and 128 <= LEAD[1])
-    check(13, "quiz picture B closes above the lead high (138 > 130)", 138 > LEAD[1])
-    b.append(t(30, 388, "ANSWERS  1 direction / decisions · 2 the low · 3 a shift of control: after its extreme, price takes back the open · 4 corrective (a visit) · 5 continuation", 12, 400, FAINT, "start", "mono"))
+    pics = [((126, 129, 110, 115), "A"), ((126, 140, 123, 135), "B"), ((126, 135, 122, 127), "C")]
+    for j, (fol, lab) in enumerate(pics):
+        x0 = 640 + j * 182
+        b.append(frame(x0, 40, 170, 300))
+        Y = P(90, 144, 90, 310)
+        b.append(t(x0 + 16, 76, lab, 24, 900, LEVEL, "start", "head"))
+        b.append(ln(x0 + 10, Y(130), x0 + 160, Y(130), LEVEL, 2, "7 5"))
+        b.append(t(x0 + 10, Y(130) - 8, "LEAD HIGH", 10, 700, LEVEL, "start", "mono"))
+        b.append(candle(x0 + 55, 34, *LEAD, Y)); b.append(candle(x0 + 118, 34, *fol, Y))
+        b.append(t(x0 + 55, Y(96) + 20, "LEAD", 10, 700, DIM, "middle", "mono", 0.1))
+        b.append(t(x0 + 118, Y(fol[2]) + 20, "FOLLOWER", 10, 700, DIM, "middle", "mono", 0.1))
+    A, B_, C = pics[0][0], pics[1][0], pics[2][0]
+    check(13, "quiz A: wrong life (bearish after a bullish lead) and inside the lead's range", A[3] < A[0] and A[1] <= LEAD[1] and A[2] >= LEAD[2])
+    check(13, "quiz B: same life (bullish) and close 135 > lead high 130", B_[3] > B_[0] and B_[3] > LEAD[1])
+    check(13, "quiz C: visit (high 135 > 130, close 127 <= 130)", C[1] > LEAD[1] and C[3] <= LEAD[1])
+    b.append(t(30, 388, "ANSWERS (cover this line)  1 direction / decisions · 2 the low · 3 a shift of control: after its extreme, price takes back the open · 4 B · 5 C", 12, 400, FAINT, "start", "mono"))
     b.append(t(600, 458, "MATH. PATIENCE. DISCIPLINE.", 44, 900, LEVEL, "middle", "head", 0.06))
     return svg(W, H, "".join(b))
 
@@ -554,17 +589,18 @@ slide(1, None, s1(), None)
 slide(2, "Trendline vs Level", s2(), "A trendline shows DIRECTION. A level is where DECISIONS happen. Two different tools.")
 slide(3, "Anatomy of a Bullish Candle", anatomy(True), "Bullish: it OPENS at the bottom of the body and CLOSES at the top.")
 slide(4, "Anatomy of a Bearish Candle", anatomy(False), "Bearish: it OPENS at the top of the body and CLOSES at the bottom.")
-slide(5, "Order of Operations: Bullish", order(True), "The law: bullish candles make their LOW before their HIGH.")
-slide(6, "Order of Operations: Bearish", order(False), "The law: bearish candles make their HIGH before their LOW.")
-slide(7, "Reclaim = A Shift of Control", s7(), "On a high timeframe, a reclaim is price taking back the open after its extreme. Control changes hands.")
+slide(5, "Order of Operations: Bullish", order(True), "The law: bullish candles make their LOW before their HIGH.", kicker="A BULLISH CANDLE'S LIFE: 5 STEPS, ALWAYS IN THIS ORDER")
+slide(6, "Order of Operations: Bearish", order(False), "The law: bearish candles make their HIGH before their LOW.", kicker="A BEARISH CANDLE'S LIFE: 5 STEPS, ALWAYS IN THIS ORDER")
+slide(7, "Reclaim = A Shift of Control", s7(), "On a high timeframe (the 4HR), a reclaim is price taking back the open after its extreme. Control changes hands.")
 slide(8, "Lead Candle &amp; Follower Candle", s8(), "The LEAD's life is finished. The FOLLOWER is alive, living its stages. Read the follower against the lead.")
 slide(9, "Continuation State", s9(), "Continuation: the follower lives the lead's life AND closes above the lead high. That close is acceptance.")
 slide(10, "Corrective State: The Visit", s10(), "A wick through a level is a visit. Only a CLOSE beyond the level is acceptance.")
-slide(11, "Corrective State: Out of Harmony", s11(), "A correction is not a reversal. Your job: wait at the key levels for the reclaim.")
+slide(11, "Corrective State: Out of Harmony", s11(), "A correction is not a reversal. Your job: wait at the key levels (slide 8) for the reclaim.")
 slide(12, "The State Walk", s12(), "Every time: Read the Lead, Read the Follower, do the Close Test, Call the State.", takeaway_label="CHECKLIST")
 slide(13, "Check Yourself", s13(), None)
 
 # ---------------------------------------------------------------- verify
+check(0, "every candle drawn (%d) has its open and close inside its high-low range; bad: %s" % (ALL_CANDLES[0], BAD_CANDLES), not BAD_CANDLES)
 bad = [c for c in CHECKS if not c[2]]
 for c in CHECKS:
     print(("PASS " if c[2] else "FAIL ") + f"slide {c[0]:>2}: {c[1]}")
@@ -603,6 +639,7 @@ h1{{position:absolute;left:40px;top:52px;margin:0;font:900 44px/1.05 var(--head)
 .take .k{{font:700 12px/1 var(--mono);letter-spacing:.2em;color:{LEVEL};white-space:nowrap}}
 .take .v{{font:700 21px/1.2 var(--body);color:{INK}}}
 .cover .dia{{top:70px}}
+.kick{{position:absolute;right:40px;top:104px;font:700 12px/1 var(--mono);letter-spacing:.16em;color:{TREND}}}
 .foot{{position:absolute;left:40px;bottom:24px;font:400 12px/1.4 var(--mono);color:{FAINT};letter-spacing:.06em}}
 """
 
@@ -615,7 +652,10 @@ for s in SLIDES:
     hdr = (f'<div class="hdr"><div class="brand">{logo}<b>THE GOOD PEOPLE</b></div>'
            f'<div class="mod">The Life of a Candle &amp; The Two States</div><div class="pg">{s["n"]:02d} / {TOTAL:02d}</div></div>')
     h1 = f'<h1>{s["title"]}</h1>' if s["title"] else ""
-    take = (f'<div class="take"><span class="k">{s["tlabel"]}</span><span class="v">{s["take"]}</span></div>' if s["take"] else "")
+    tsz = 21 if not s["take"] or len(s["take"]) <= 100 else 18.5
+    take = (f'<div class="take"><span class="k">{s["tlabel"]}</span><span class="v" style="font-size:{tsz}px">{s["take"]}</span></div>' if s["take"] else "")
+    if s["kicker"]:
+        take += f'<div class="kick">{s["kicker"]}</div>'
     foot = ('<div class="foot">Education only: this module teaches you to READ price. It is not trade advice.</div>' if s["n"] == 1 else "")
     cls = "slide cover" if s["n"] == 1 else "slide"
     pages.append(f'<section class="{cls}">{hdr}{h1}{s["dia"]}{take}{foot}</section>')
