@@ -1,0 +1,308 @@
+// ===========================================================================
+// LP BIAS MODULE (Pine v6) - exact port of Levels PRO v2.4.2 section 9 bias_score
+// Source: deliver/levels-pro-2.4.1/LevelsPRO-v2.4.2.pine, sections 3-7 + 9.
+// Every input Levels PRO reads on the bias path is a constant at its LP default.
+// Only the state that feeds bias_score is kept (HOLD_ST/LT, DLT, DEF, INBAND,
+// L_LAST roll resets, L_PX, L_ON + dedupe, PUSH/FLOW EMAs, atr_ref). Every kept
+// expression is copied verbatim in the same evaluation order (bit-exact floats).
+// Use ONLY through the confirmed-bar form:
+//   request.security(syminfo.tickerid, "15", f_lpBias()[1], lookahead = barmerge.lookahead_on)
+// Only meaningful when the chart TF <= the requested TF (a 15m request on a 1H chart is a lower-TF
+// request and returns an intrabar value): gate e.g. timeframe.in_seconds() <= 900 ? lpb15 : na.
+// ===========================================================================
+f_lpClamp(float v, float lo, float hi) => math.max(math.min(v, hi), lo)
+
+f_lpBias() =>
+    // ---- LP defaults (section 1 inputs on the bias path) ----
+    float LP_ST_MIN = 60.0          // st_min
+    float LP_LT_MIN = 360.0         // lt_min
+    float LP_W_HOLD = 0.35          // w_hold
+    float LP_W_PUSH = 0.40          // w_push
+    float LP_W_FLOW = 0.25          // w_flow
+    float LP_BAND_MULT = 0.25       // band_mult
+    float LP_DIST_ATR = 1.5         // distant_atr
+    // show_* = true (except show_15o = false), hide_sub = true, dedupe_lvl = true, atr_ref_closed = true
+    string TZ = "America/Los_Angeles"
+    int NL = 27
+    // ---- 3. TIME / SESSION ----
+    bool newDay   = ta.change(time("D", TZ)) != 0
+    bool inAsia   = not na(time(timeframe.period, "1500-0000", TZ))
+    bool inLondon = not na(time(timeframe.period, "0000-0630", TZ))
+    bool asiaStart = inAsia and not inAsia[1]
+    bool asiaEnd   = not inAsia and inAsia[1]
+    bool lonStart  = inLondon and not inLondon[1]
+    bool lonEnd    = not inLondon and inLondon[1]
+    int y  = year(time, TZ)
+    int mo = month(time, TZ)
+    int dd = dayofmonth(time, TZ)
+    int ts0630 = timestamp(TZ, y, mo, dd, 6, 30)
+    int ts0730 = timestamp(TZ, y, mo, dd, 7, 30)
+    int ts1500 = timestamp(TZ, y, mo, dd, 15, 0)
+    bool cross0630 = time >= ts0630 and nz(time[1]) < ts0630
+    bool cross1500 = time >= ts1500 and nz(time[1]) < ts1500
+    bool inIB      = time >= ts0630 and time < ts0730
+    float atr_c  = nz(ta.atr(14), 0.0)
+    float atr_sf = math.max(atr_c, syminfo.mintick * 4)
+    // 1H: atr_ref_cl and h1_open share one request (same symbol, TF, lookahead)
+    [h1_open, atr_ref_cl] = request.security("", "60", [open, ta.atr(14)[1]], lookahead = barmerge.lookahead_on)
+    float atr_ref_raw = atr_ref_cl
+    float atr_ref = math.max(nz(atr_ref_raw, atr_sf * 4.0), syminfo.mintick * 20)
+    float tf_min  = math.max(timeframe.in_seconds(timeframe.period) / 60.0, 0.1)
+    float st_bars = math.max(math.round(LP_ST_MIN / tf_min), 3)
+    float lt_bars = math.max(math.round(LP_LT_MIN / tf_min), 10)
+    float a_st    = 2.0 / (st_bars + 1)
+    float a_lt    = 2.0 / (lt_bars + 1)
+    float band    = atr_ref * LP_BAND_MULT
+    // ---- 4. LEVEL COMPUTATION ----
+    var float dayHi = na
+    var float dayLo = na
+    var float prevDayHi = na
+    var float prevDayLo = na
+    var float prevDayC = na
+    var float dayOpen = na
+    var bool dayFull = false
+    if newDay
+        prevDayHi := dayFull ? dayHi : na
+        prevDayLo := dayFull ? dayLo : na
+        prevDayC  := nz(close[1], close)
+        dayHi     := high
+        dayLo     := low
+        dayOpen   := open
+        dayFull   := true
+    else
+        if na(dayHi)
+            dayHi   := high
+            dayLo   := low
+            dayOpen := na
+        dayHi := math.max(dayHi, high)
+        dayLo := math.min(dayLo, low)
+    var float asiaHiL = na
+    var float asiaLoL = na
+    var float asiaHiK = na
+    var float asiaLoK = na
+    if asiaStart
+        asiaHiL := high
+        asiaLoL := low
+    if inAsia
+        asiaHiL := math.max(nz(asiaHiL, high), high)
+        asiaLoL := math.min(nz(asiaLoL, low),  low)
+    if asiaEnd and not na(asiaHiL)
+        asiaHiK := asiaHiL
+        asiaLoK := asiaLoL
+    float asiaHi = inAsia ? asiaHiL : asiaHiK
+    float asiaLo = inAsia ? asiaLoL : asiaLoK
+    var float lonHiL = na
+    var float lonLoL = na
+    var float lonHiK = na
+    var float lonLoK = na
+    if lonStart
+        lonHiL := high
+        lonLoL := low
+    if inLondon
+        lonHiL := math.max(nz(lonHiL, high), high)
+        lonLoL := math.min(nz(lonLoL, low),  low)
+    if lonEnd and not na(lonHiL)
+        lonHiK := lonHiL
+        lonLoK := lonLoL
+    float lonHi = inLondon ? lonHiL : lonHiK
+    float lonLo = inLondon ? lonLoL : lonLoK
+    var float open0630 = na
+    var int   day0630  = -1
+    var float open1500 = na
+    var int   day1500  = -1
+    if cross0630
+        open0630 := time == ts0630 ? open : na
+        day0630  := dd
+    if cross1500
+        open1500 := time == ts1500 ? open : na
+        day1500  := dd
+    float o0630 = day0630 == dd ? open0630 : na
+    float o1500 = day1500 == dd ? open1500 : na
+    var float ibHiL = na
+    var float ibLoL = na
+    var float ibHi = na
+    var float ibLo = na
+    if newDay
+        ibHiL := na
+        ibLoL := na
+        ibHi  := na
+        ibLo  := na
+    if inIB
+        ibHiL := math.max(nz(ibHiL, high), high)
+        ibLoL := math.min(nz(ibLoL, low),  low)
+        ibHi  := ibHiL
+        ibLo  := ibLoL
+    var float vwPV = 0.0
+    var float vwVol = 0.0
+    if cross0630 or newDay
+        vwPV  := 0.0
+        vwVol := 0.0
+    if time >= ts0630
+        vwPV  := vwPV + hlc3 * volume
+        vwVol := vwVol + volume
+    float sessVWAP = vwVol > 0 ? vwPV / vwVol : na
+    // Weekly / monthly: one tuple request per TF (LP makes one request per value; same symbol, TF, lookahead => same values)
+    [pwh_v, pwl_v, wk_open, pwo_v] = request.security("", "W", [high[1], low[1], open, open[1]], lookahead = barmerge.lookahead_on)
+    float h4_open  = request.security("", "240", open, lookahead = barmerge.lookahead_on)
+    float h30_open = request.security("", "30",  open, lookahead = barmerge.lookahead_on)
+    // h15_open (slot 16) is omitted: show_15o = false keeps slot 16 OFF on every bar, so it never reaches the board or the dedupe.
+    [mo_v, pmo_v, pmoh_v, pmol_v] = request.security("", "M", [open, open[1], high[1], low[1]], lookahead = barmerge.lookahead_on)
+    int  m_start_t = time("M")
+    bool roll_m    = ta.change(time("M")) != 0
+    var bool  mSeen   = false
+    var float mHiAcc  = na
+    var float mLoAcc  = na
+    if roll_m
+        mSeen  := not na(m_start_t) and time == m_start_t
+        mHiAcc := na
+        mLoAcc := na
+    float mh_v = mSeen ? mHiAcc : na
+    float ml_v = mSeen ? mLoAcc : na
+    mHiAcc := math.max(nz(mHiAcc, high), high)
+    mLoAcc := math.min(nz(mLoAcc, low), low)
+    // ---- 5. LEVEL REGISTRY ----
+    var array<float> L_IMP  = array.from(3.0, 3.0, 2.5, 2.0, 2.5, 2.5, 2.5, 2.5, 3.0, 2.5, 2.0, 2.0, 3.0, 3.0, 2.5, 2.0, 1.5, 3.5, 3.5, 3.0, 2.5, 3.5, 3.0, 3.0, 2.5, 4.0, 4.0)
+    var array<bool>  L_ROLL = array.from(false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true)
+    var array<float> L_PX   = array.new_float(NL, na)
+    var array<bool>  L_ON   = array.new_bool(NL, false)
+    array.set(L_PX, 0,  prevDayHi)
+    array.set(L_PX, 1,  prevDayLo)
+    array.set(L_PX, 2,  prevDayC)
+    array.set(L_PX, 3,  dayOpen)
+    array.set(L_PX, 4,  asiaHi)
+    array.set(L_PX, 5,  asiaLo)
+    array.set(L_PX, 6,  lonHi)
+    array.set(L_PX, 7,  lonLo)
+    array.set(L_PX, 8,  o0630)
+    array.set(L_PX, 9,  o1500)
+    array.set(L_PX, 10, ibHi)
+    array.set(L_PX, 11, ibLo)
+    array.set(L_PX, 12, sessVWAP)
+    array.set(L_PX, 13, h4_open)
+    array.set(L_PX, 14, h1_open)
+    array.set(L_PX, 15, h30_open)
+    array.set(L_PX, 16, na)
+    array.set(L_PX, 17, pwh_v)
+    array.set(L_PX, 18, pwl_v)
+    array.set(L_PX, 19, wk_open)
+    array.set(L_PX, 20, pwo_v)
+    array.set(L_PX, 21, mo_v)
+    array.set(L_PX, 22, mh_v)
+    array.set(L_PX, 23, ml_v)
+    array.set(L_PX, 24, pmo_v)
+    array.set(L_PX, 25, pmoh_v)
+    array.set(L_PX, 26, pmol_v)
+    for i = 0 to NL - 1
+        array.set(L_ON, i, true)
+    array.set(L_ON, 13, 240.0 > tf_min)
+    array.set(L_ON, 14, 60.0  > tf_min)
+    array.set(L_ON, 15, 30.0  > tf_min)
+    array.set(L_ON, 16, false)
+    // dedupe (dedupe_lvl = true), same order of evaluation as LP
+    for i = 0 to NL - 2
+        float pxi = array.get(L_PX, i)
+        if array.get(L_ON, i) and not na(pxi)
+            for j = i + 1 to NL - 1
+                float pxj = array.get(L_PX, j)
+                if array.get(L_ON, j) and not na(pxj)
+                    if math.abs(pxi - pxj) <= syminfo.mintick * 2
+                        if array.get(L_IMP, j) <= array.get(L_IMP, i)
+                            array.set(L_ON, j, false)
+                        else
+                            array.set(L_ON, i, false)
+    // ---- 6. ORDER FLOW PRIMITIVES + GLOBAL PUSH / FLOW ----
+    float bar_rng  = math.max(high - low, syminfo.mintick)
+    float buy_vol  = volume * (close - low)  / bar_rng
+    float sell_vol = volume * (high - close) / bar_rng
+    float delta_n  = nz(volume) > 0 ? nz((buy_vol - sell_vol) / volume, 0.0) : 0.0
+    float vol_avg  = ta.sma(volume, 20)
+    float vol_w    = nz(vol_avg) > 0 ? nz(math.min(volume / vol_avg, 3.0), 1.0) : 1.0
+    float mom_raw = (close - nz(close[1], close)) / atr_sf
+    var float mom_st_e = 0.0
+    var float mom_lt_e = 0.0
+    var float flw_st_e = 0.0
+    var float flw_lt_e = 0.0
+    mom_st_e := nz(mom_st_e) * (1 - a_st) + nz(mom_raw) * a_st
+    mom_lt_e := nz(mom_lt_e) * (1 - a_lt) + nz(mom_raw) * a_lt
+    flw_st_e := nz(flw_st_e) * (1 - a_st) + nz(delta_n) * a_st
+    flw_lt_e := nz(flw_lt_e) * (1 - a_lt) + nz(delta_n) * a_lt
+    float push_st = f_lpClamp(mom_st_e * st_bars * 0.50, -1.0, 1.0)
+    float push_lt = f_lpClamp(mom_lt_e * lt_bars * 0.35, -1.0, 1.0)
+    float flow_st = f_lpClamp(flw_st_e * 2.5, -1.0, 1.0)
+    float flow_lt = f_lpClamp(flw_lt_e * 2.5, -1.0, 1.0)
+    float wsum_c  = math.max(LP_W_HOLD + LP_W_PUSH + LP_W_FLOW, 0.01)
+    // ---- 7. PER-LEVEL STATE (only the arrays SCORE reads) ----
+    var array<float> HOLD_ST = array.new_float(NL, 0.0)
+    var array<float> HOLD_LT = array.new_float(NL, 0.0)
+    var array<float> DLT     = array.new_float(NL, 0.0)
+    var array<float> DEF     = array.new_float(NL, 0.0)
+    var array<bool>  INBAND  = array.new_bool(NL, false)
+    var array<float> L_LAST  = array.new_float(NL, na)
+    bool roll_4h = ta.change(time("240")) != 0
+    bool roll_1h = ta.change(time("60"))  != 0
+    bool roll_30 = ta.change(time("30"))  != 0
+    bool roll_15 = ta.change(time("15"))  != 0
+    bool roll_w  = ta.change(time("W"))   != 0
+    for i = 13 to NL - 1
+        float pxn = array.get(L_PX, i)
+        float lastp = array.get(L_LAST, i)
+        bool rolled = i == 13 ? roll_4h : i == 14 ? roll_1h : i == 15 ? roll_30 : i == 16 ? roll_15 : i <= 20 ? roll_w : roll_m
+        if rolled or (not na(pxn) and na(lastp))
+            array.set(HOLD_ST, i, 0.0)
+            array.set(HOLD_LT, i, 0.0)
+            array.set(DLT,     i, 0.0)
+            array.set(DEF,     i, 0.0)
+            array.set(INBAND,  i, false)
+        array.set(L_LAST, i, pxn)
+    for i = 0 to NL - 1
+        float px = array.get(L_PX, i)
+        if na(px) or px == 0
+            array.set(HOLD_ST, i, array.get(HOLD_ST, i) * 0.95)
+            array.set(HOLD_LT, i, array.get(HOLD_LT, i) * 0.98)
+            array.set(DLT,     i, array.get(DLT,     i) * 0.95)
+            array.set(DEF,     i, array.get(DEF,     i) * 0.98)
+        else
+            float inc = (close > px ? 1.0 : -1.0) * vol_w
+            array.set(HOLD_ST, i, nz(array.get(HOLD_ST, i)) * (1 - a_st) + nz(inc) * a_st)
+            array.set(HOLD_LT, i, nz(array.get(HOLD_LT, i)) * (1 - a_lt) + nz(inc) * a_lt)
+            bool at_lvl = low <= px + band and high >= px - band
+            if at_lvl
+                array.set(DLT, i, nz(array.get(DLT, i)) * (1 - a_st) + nz(delta_n) * a_st)
+            else
+                array.set(DLT, i, array.get(DLT, i) * 0.995)
+            array.set(INBAND, i, at_lvl)
+            bool bdef = low  < px and close > px and open >= px
+            bool sdef = high > px and close < px and open <= px
+            float dv = array.get(DEF, i) * 0.99 + (bdef ? 1.0 : 0.0) - (sdef ? 1.0 : 0.0)
+            array.set(DEF, i, f_lpClamp(dv, -3.0, 3.0))
+    // ---- 7 composite SCORE + 9. BOARD BIAS (SCORE computed for live levels only; identical expression) ----
+    float bnum = 0.0
+    float bden = 0.0
+    for i = 0 to NL - 1
+        float px = array.get(L_PX, i)
+        if not na(px) and array.get(L_ON, i)
+            float dist_a = math.abs(close - px) / atr_ref
+            bool  distant = dist_a > LP_DIST_ATR
+            float h_st = f_lpClamp(array.get(HOLD_ST, i) / 1.5, -1.0, 1.0)
+            float h_lt = f_lpClamp(array.get(HOLD_LT, i) / 1.5, -1.0, 1.0)
+            float dl   = f_lpClamp(array.get(DLT, i) * 2.0, -1.0, 1.0)
+            float df   = f_lpClamp(array.get(DEF, i) / 3.0, -1.0, 1.0)
+            float flow_eff_st = array.get(INBAND, i) ? f_lpClamp((flow_st + dl) / 1.6, -1.0, 1.0) : flow_st
+            float sc_st = (LP_W_HOLD * h_st + LP_W_PUSH * push_st + LP_W_FLOW * flow_eff_st) / wsum_c
+            float sc_lt = (LP_W_HOLD * h_lt + LP_W_PUSH * push_lt + LP_W_FLOW * flow_lt) / wsum_c
+            float raw  = 0.55 * sc_st + 0.25 * sc_lt + 0.12 * dl + 0.08 * df
+            float damp = distant ? math.max(0.25, LP_DIST_ATR / dist_a) : 1.0
+            float comp = raw * damp
+            float prox = 1.0 / (1.0 + math.abs(close - px) / atr_ref)
+            float w = array.get(L_IMP, i) * prox
+            bnum := bnum + nz(comp) * w
+            bden := bden + w
+    bden > 0 ? bnum / bden : 0.0
+
+// Band words per Mac's spec (0.45 / 0.22 / 0.10). LP's own lean tier is 0.22 * 0.45 = 0.099.
+// Returns [value, band word, side]: side +1 buyers, -1 sellers, 0 contested / na.
+f_lpBand(float b) =>
+    float a = math.abs(b)
+    string word = na(b) ? "N/A" : a >= 0.45 ? "STRONG" : a >= 0.22 ? "IN CONTROL" : a >= 0.10 ? "LEANING" : "CONTESTED"
+    int side = na(b) or a < 0.10 ? 0 : b > 0 ? 1 : -1
+    [b, word, side]
