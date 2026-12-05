@@ -1,0 +1,2000 @@
+//@version=6
+// Tracks the current four-hour candle alongside the chart candle and key price levels.
+// The dashboard summarizes the candle phases, entry checks, confirmed control scores,
+// completed three-candle patterns, and whether the chart timeframe is basing.
+// Colored zones, a background tint and a patience panel show where price is inside the 4H candle's order
+// (extreme, reclaim, expansion), driven only by the confirmed 4H story, never by chart-timeframe noise.
+indicator("4H Live Model v3.15", shorttitle = "4H v3.15", overlay = true, max_bars_back = 500, max_boxes_count = 20, max_lines_count = 120, max_labels_count = 120, dynamic_requests = true)
+plot(close, title = "Chart close (hidden)", display = display.none, editable = false, force_overlay = true)
+
+// ================= INPUTS =================
+grpEl = "Elements"
+showCandles = input.bool(true, "Side candles (P4H / C4H LIVE)", group = grpEl)
+showPath    = input.bool(true, "Formation path line", group = grpEl)
+showLevels  = input.bool(true, "Level lines", group = grpEl)
+showDash    = input.bool(true, "Dashboard", group = grpEl)
+
+grpSc = "Side candles"
+offP4H    = input.int(6, "P4H offset (bars right of last bar)", minval = 2, maxval = 300, group = grpSc)
+offC4H    = input.int(16, "C4H LIVE offset (bars)", minval = 2, maxval = 300, group = grpSc)
+candleW   = input.int(4, "Candle width (bars)", minval = 1, maxval = 30, group = grpSc)
+wickW     = input.int(2, "Wick width (px)", minval = 1, maxval = 6, group = grpSc)
+bullCol   = input.color(#00c853, "Bullish color", group = grpSc)
+bearCol   = input.color(#ff4f7b, "Bearish color", group = grpSc)
+c4Transp  = input.int(10, "C4H LIVE body transparency", minval = 0, maxval = 100, group = grpSc)
+p4Transp  = input.int(70, "P4H body transparency (muted)", minval = 0, maxval = 100, group = grpSc)
+p4WickTr  = input.int(45, "P4H wick/border transparency", minval = 0, maxval = 100, group = grpSc)
+
+grpPa = "Formation path"
+offPath   = input.int(24, "Path offset (bars)", minval = 2, maxval = 300, group = grpPa)
+pathStep  = input.int(5, "Bars per phase step", minval = 1, maxval = 20, group = grpPa)
+extStep   = input.int(1, "Bars for the open → extreme → reclaim grab (smaller = steeper)", minval = 1, maxval = 10, group = grpPa)
+pathCol   = input.color(#a64dff, "Path color", group = grpPa)
+pathW     = input.int(3, "Path width", minval = 1, maxval = 6, group = grpPa)
+lostCol   = input.color(#ff1744, "RECLAIM LOST color", group = grpPa)
+
+grpLv = "Level lines"
+extLeft   = input.bool(false, "Extend current level lines through chart history", group = grpLv)
+p4hHiCol  = input.color(#2962ff, "P4H HIGH color", group = grpLv)
+p4hHiSty  = input.string("Solid", "P4H HIGH style", options = ["Solid", "Dashed", "Dotted"], group = grpLv)
+p4hLoCol  = input.color(#ff6d00, "P4H LOW color", group = grpLv)
+p4hLoSty  = input.string("Solid", "P4H LOW style", options = ["Solid", "Dashed", "Dotted"], group = grpLv)
+p4hOpCol  = input.color(#9e9e9e, "P4H OPEN color", group = grpLv)
+p4hOpSty  = input.string("Dashed", "P4H OPEN style", options = ["Solid", "Dashed", "Dotted"], group = grpLv)
+c4hOpCol  = input.color(#1a237e, "C4H OPEN color", group = grpLv)
+c4hOpSty  = input.string("Solid", "C4H OPEN style", options = ["Solid", "Dashed", "Dotted"], group = grpLv)
+c4hOpW    = input.int(3, "C4H OPEN width", minval = 1, maxval = 6, group = grpLv)
+lvlW      = input.int(1, "Other level widths", minval = 1, maxval = 6, group = grpLv)
+
+grpDb = "Dashboard"
+dashPosS  = input.string("Top Right", "Position", options = ["Top Right", "Top Left", "Bottom Right", "Bottom Left", "Middle Right"], group = grpDb)
+dashSizeS = input.string("Small", "Text size", options = ["Tiny", "Small", "Normal", "Large"], group = grpDb)
+dashBg    = input.color(#0d1117, "Background", group = grpDb)
+dashTxt   = input.color(color.white, "Text", group = grpDb)
+
+grpMb = "Mobile / labels"
+mobile    = input.bool(false, "MOBILE MODE (iPhone): compact dashboard, bigger text, tighter drawings", group = grpMb)
+mobPosS   = input.string("Top Right", "Mobile dashboard position", options = ["Top Right", "Top Left", "Bottom Left", "Bottom Right", "Middle Right"], group = grpMb)
+mobSizeS  = input.string("Small", "Mobile text size", options = ["Tiny", "Small", "Normal", "Large"], group = grpMb)
+lvlLblS   = input.string("Visible left", "Level label placement", options = ["Visible left", "Right", "Left"], group = grpMb, tooltip = "Visible left follows the chart window. Right and Left place labels at the original line endpoints.")
+pathLblS  = input.string("Left", "Path labels", options = ["Right", "Left"], group = grpMb)
+
+grpAl = "Full alignment"
+alReqP4   = input.bool(true, "Require the P4H candle to close in the same direction", group = grpAl)
+alReqRC   = input.bool(true, "Require the chart candle's reclaim (v3.2: always a 3m / 5m close)", group = grpAl)
+alAlert   = input.bool(true, "Alert when full alignment starts (create the alert with 'Any alert() function call')", group = grpAl)
+
+grpLvl = "Your levels (Levels PRO v2.4.2)"
+showLv    = input.bool(true, "Show your levels (and use them for AT LEVEL and targets)", group = grpLvl)
+lvPDH     = input.bool(true, "PDH / PDL", group = grpLvl)
+lvPDC     = input.bool(true, "PDC (prev day close)", group = grpLvl)
+lvWeek    = input.bool(true, "Prev Week H/L + Week Open", group = grpLvl)
+lvDO      = input.bool(true, "Daily Open", group = grpLvl)
+lvAsia    = input.bool(true, "Asia High / Low", group = grpLvl)
+lvLon     = input.bool(true, "London High / Low", group = grpLvl)
+lvOpens   = input.bool(true, "06:30 / 15:00 Opens", group = grpLvl)
+lvIB      = input.bool(true, "Initial Balance H/L", group = grpLvl)
+lvVW      = input.bool(true, "Session VWAP", group = grpLvl)
+lvPWO     = input.bool(true, "Prev Week Open (PWO)", group = grpLvl)
+lvMO      = input.bool(true, "Month Open (MO)", group = grpLvl)
+lvMHML    = input.bool(true, "Month High / Low (MH / ML)", group = grpLvl)
+lvPM      = input.bool(true, "Prev Month Open / High / Low (PMO / PMoH / PMoL)", group = grpLvl)
+lvMax     = input.int(12, "Levels drawn: nearest N (desktop)", minval = 1, maxval = 30, group = grpLvl)
+lvMaxMob  = input.int(6, "Levels drawn: nearest N (mobile)", minval = 1, maxval = 20, group = grpLvl)
+lvBack    = input.int(60, "Level lines start this many bars back", minval = 5, maxval = 500, group = grpLvl)
+lvColW    = input.color(#ffc53d, "Weekly / monthly levels", group = grpLvl)
+lvColD    = input.color(#4dd9e8, "Daily levels", group = grpLvl)
+lvColS    = input.color(#9fb3c8, "Session levels", group = grpLvl)
+atLvlPct  = input.float(10.0, "AT LEVEL: extreme within this % of a normal candle's range of a level", minval = 1, maxval = 50, step = 1, group = grpLvl)
+
+grpPl = "Trade plan (WAIT / ARMED / GO)"
+entryMode = input.string("Close", "Enter on", options = ["Close", "Retest"], group = grpPl, tooltip = "Close: ENTER once the chart candle's reclaim is confirmed by a 3m / 5m close. Retest: also wait for price to come back to the open and a 3m / 5m candle to close on the reclaim side (RETEST HELD).")
+rtTicks   = input.int(8, "Retest zone around the open (ticks)", minval = 0, maxval = 200, group = grpPl)
+chaseR    = input.float(0.3, "Patience: price more than this many R past the entry = use a LIMIT at the entry, don't chase", minval = 0.05, maxval = 3, step = 0.05, group = grpPl)
+lateMin   = input.int(20, "Patience: no new ENTER in the last N minutes of the 4H (0 = off)", minval = 0, maxval = 120, group = grpPl)
+wayCol    = input.color(#ffb300, "Level in the way (highlight)", group = grpPl)
+closeAlerts = input.bool(true, "Alerts: confirmed close, retest held, ENTER, reclaim lost (Any alert() function call)", group = grpPl)
+contracts = input.int(1, "Contracts (for the $ risk / reward)", minval = 1, maxval = 100, group = grpPl)
+stopTk    = input.int(4, "Stop buffer beyond the extreme (ticks)", minval = 0, maxval = 400, group = grpPl)
+minR      = input.float(1.5, "Minimum R to call GO (below it reads SKIP)", minval = 0.5, maxval = 10, step = 0.1, group = grpPl)
+aPlusAl  = input.bool(true, "A+ alert: ENTER + extreme at a level + 3m/5m closed and live price beyond the 4H open (Any alert() function call)", group = grpPl)
+planAlert = input.bool(true, "Alert on ARMED / GO / INVALID (alert condition: Any alert() function call)", group = grpPl)
+
+grpMd = "Model"
+confTF    = input.string("5m", "Reclaim confirmed by a close on", options = ["3m", "5m"], group = grpMd, tooltip = "Select the close timeframe for 4H NOW and the entry check. The original chart phase uses its 1-minute fallback on smaller charts.")
+extPct    = input.float(10.0, "Legacy chart threshold (% of previous 4H range)", minval = 0.5, maxval = 100, step = 0.5, group = grpMd)
+
+// Additional dashboard and chart features
+nameOnly = input.bool(false, "Show level names without prices", group = "Level label text")
+showBias = input.bool(true, "Show the bias row", group = "Levels PRO bias")
+biasAlert = input.bool(false, "Alert when 15m bias enters or leaves contested", group = "Bias alerts")
+showPatterns = input.bool(true, "Show the three-candle row", group = "Three-candle patterns")
+patternBody = input.float(50, "Minimum body (% of candle range)", minval = 1, maxval = 100, group = "Three-candle patterns")
+patternWick = input.float(25, "Maximum closing wick (% of candle range)", minval = 0, maxval = 100, group = "Three-candle patterns")
+patternInside = input.bool(true, "Second and third opens must be inside the preceding body", group = "Three-candle patterns")
+patternAge = input.int(6, "Maximum age (bars of the pattern timeframe)", minval = 0, maxval = 100, group = "Three-candle patterns")
+patternLabels = input.bool(true, "Mark completed chart patterns", group = "Three-candle chart labels")
+patternAlert = input.bool(false, "Alert when a pattern completes", group = "Three-candle alerts")
+showBase = input.bool(true, "Show basing state and location", group = "Basing")
+baseBars = input.int(6, "Basing window (bars)", minval = 3, maxval = 100, group = "Basing")
+baseMultiple = input.float(1, "Maximum range (ATR multiple)", minval = 0.1, step = 0.1, group = "Basing")
+showFourNow = input.bool(true, "Show the confirmed 4H candle narrative", group = "4H now")
+
+// Zones and patience
+grpZn = "Zones & Patience"
+zonesOn     = input.bool(true, "Price zones on the chart (no-interest, expansion, target)", group = grpZn)
+zoneLabels  = input.bool(true, "Zone labels", group = grpZn)
+tintOn      = input.bool(true, "Background tint by 4H phase", group = grpZn)
+tintTransp  = input.int(92, "Tint transparency (higher = fainter)", minval = 70, maxval = 98, group = grpZn)
+openWinMin  = input.int(15, "Opening window: first N minutes of the 4H (0 = off)", minval = 0, maxval = 120, group = grpZn)
+closeWinMin = input.int(15, "Closing window: last N minutes of the 4H (0 = off)", minval = 0, maxval = 120, group = grpZn)
+nearTgtPct  = input.float(20.0, "Near the target: within this % of the open-to-target distance still to go", minval = 5, maxval = 50, step = 1, group = grpZn)
+patienceOn  = input.bool(true, "Patience rows (ZONE, PHASE CLOCK, TIME)", group = grpZn)
+c4TintOn    = input.bool(true, "Color the C4H LIVE candle border with the phase color", group = grpZn)
+alReclaim   = input.bool(true, "Alert: 4H reclaim confirmed (Any alert() function call)", group = grpZn)
+alLost      = input.bool(false, "Alert: 4H reclaim lost", group = grpZn)
+alTarget    = input.bool(false, "Alert: 4H target tagged", group = grpZn)
+alClosing   = input.bool(false, "Alert: entering the 4H closing window", group = grpZn)
+
+// ================= HELPERS =================
+f_sty(s) => s == "Dashed" ? line.style_dashed : s == "Dotted" ? line.style_dotted : line.style_solid
+f_pos(s) => s == "Top Left" ? position.top_left : s == "Bottom Right" ? position.bottom_right : s == "Bottom Left" ? position.bottom_left : s == "Middle Right" ? position.middle_right : position.top_right
+f_size(s) => s == "Tiny" ? size.tiny : s == "Normal" ? size.normal : s == "Large" ? size.large : size.small
+f_px(v) => na(v) ? "—" : str.tostring(v, format.mintick)
+f_cd(ms) =>
+    int s = math.max(0, int(math.floor(ms / 1000)))
+    int h = int(s / 3600)
+    int m = int((s % 3600) / 60)
+    int c = s % 60
+    str.tostring(h, "00") + ":" + str.tostring(m, "00") + ":" + str.tostring(c, "00")
+
+f_hm(float mins) =>
+    int total = int(math.ceil(math.max(mins, 0.0)))
+    int h = int(total / 60)
+    int m = total % 60
+    h > 0 ? str.tostring(h) + "H " + str.tostring(m, "00") + "M" : str.tostring(m) + " MIN"
+
+if timeframe.in_seconds() > 14400
+    runtime.error("4H Live Model works on chart timeframes at or below 4H.")
+
+// ================= 4H DATA =================
+[p4O, p4H, p4L, p4C] = request.security(syminfo.tickerid, "240", [open[1], high[1], low[1], close[1]], lookahead = barmerge.lookahead_on)
+[p2O, p2C] = request.security(syminfo.tickerid, "240", [open[2], close[2]], lookahead = barmerge.lookahead_on)
+[c4O, c4H, c4L, c4C] = request.security(syminfo.tickerid, "240", [open, high, low, close], lookahead = barmerge.lookahead_off)
+
+// ================= PHASE TRACKING (chart bars) =================
+t4 = time("240")
+inSess = not na(t4)
+newC = inSess and nz(t4[1], 0) != t4
+
+var float cO = na
+var float cH = na
+var float cL = na
+var int hiBar = na
+var int loBar = na
+var int side = 0          // 0 unformed, 1 bullish (low first), -1 bearish (high first)
+var bool rclF = false     // reclaim happened (intrabar allowed)
+var bool rclC = false     // a chart candle closed back through the open
+var bool tgtHit = false
+var int c4Start = na
+var int p4Start = na
+
+thr = math.max(syminfo.mintick * 2, nz(p4H - p4L) * extPct / 100)
+
+if inSess
+    bool newHi = false
+    bool newLo = false
+    if newC
+        p4Start := c4Start
+        c4Start := bar_index
+        cO := open
+        cH := high
+        cL := low
+        hiBar := bar_index
+        loBar := bar_index
+        side := 0
+        rclF := false
+        rclC := false
+        tgtHit := false
+    else if not na(cO)
+        if high > cH
+            cH := high
+            hiBar := bar_index
+            newHi := true
+        if low < cL
+            cL := low
+            loBar := bar_index
+            newLo := true
+    if not na(cO)
+        // name the template: whichever extreme forms first
+        if side == 0
+            float dnX = cO - cL
+            float upX = cH - cO
+            if dnX >= thr and upX >= thr
+                side := close >= open ? 1 : -1
+            else if dnX >= thr
+                side := 1
+            else if upX >= thr
+                side := -1
+        // the extreme extends again -> reclaim must happen again
+        if (side == 1 and newLo) or (side == -1 and newHi)
+            rclF := false
+            rclC := false
+        if side == 1
+            bool crossed = (bar_index > loBar and high >= cO) or (bar_index == loBar and close >= cO)
+            if crossed
+                rclF := true
+            if barstate.isconfirmed and bar_index >= loBar and close >= cO
+                rclF := true
+                rclC := true
+            if not na(p4H) and cH >= p4H
+                tgtHit := true
+        if side == -1
+            bool crossed = (bar_index > hiBar and low <= cO) or (bar_index == hiBar and close <= cO)
+            if crossed
+                rclF := true
+            if barstate.isconfirmed and bar_index >= hiBar and close <= cO
+                rclF := true
+                rclC := true
+            if not na(p4L) and cL <= p4L
+                tgtHit := true
+
+// Live C4H values come from the chart's own bars inside the current 4H candle (same feed, exact match
+// to request.security on live bars). request.security(lookahead_off) returns the PREVIOUS 4H candle on a
+// last bar that is calculated as history (chart load before the first tick, bar replay), so it is only the fallback.
+float kO = na(cO) ? c4O : cO
+float kH = na(cO) ? c4H : cH
+float kL = na(cO) ? c4L : cL
+float kC = na(cO) ? c4C : close
+
+// Values in the Data Window use the same inputs as the price drawings.
+plot(p4H, "Previous 4H high", display = display.data_window, editable = false, force_overlay = true)
+plot(p4L, "Previous 4H low", display = display.data_window, editable = false, force_overlay = true)
+plot(p4O, "Previous 4H open", display = display.data_window, editable = false, force_overlay = true)
+plot(kO, "Current 4H open", display = display.data_window, editable = false, force_overlay = true)
+plot(kC, "Current 4H live close", display = display.data_window, editable = false, force_overlay = true)
+// ================= YOUR LEVELS (computed exactly as Levels PRO v2.4.2, Mac 11/24) =================
+string LTZ = "America/Los_Angeles"
+lvNewDay    = ta.change(time("D", LTZ)) != 0
+lvInAsia    = not na(time(timeframe.period, "1500-0000", LTZ))
+lvInLon     = not na(time(timeframe.period, "0000-0630", LTZ))
+lvAsiaStart = not barstate.isfirst and lvInAsia and not lvInAsia[1]
+lvAsiaEnd   = not lvInAsia and lvInAsia[1]
+lvLonStart  = not barstate.isfirst and lvInLon and not lvInLon[1]
+lvLonEnd    = not lvInLon and lvInLon[1]
+lvY  = year(time, LTZ)
+lvMo = month(time, LTZ)
+lvDd = dayofmonth(time, LTZ)
+lvTs0630 = timestamp(LTZ, lvY, lvMo, lvDd, 6, 30)
+lvTs0730 = timestamp(LTZ, lvY, lvMo, lvDd, 7, 30)
+lvTs1500 = timestamp(LTZ, lvY, lvMo, lvDd, 15, 0)
+lvX0630 = time >= lvTs0630 and nz(time[1]) < lvTs0630
+lvX1500 = time >= lvTs1500 and nz(time[1]) < lvTs1500
+lvInIB  = time >= lvTs0630 and time < lvTs0730
+
+var float dayHi = na
+var float dayLo = na
+var float prevDayHi = na
+var float prevDayLo = na
+var float prevDayC = na
+var float dayOpen = na
+var bool dayFull = false
+if lvNewDay
+    prevDayHi := dayFull ? dayHi : na
+    prevDayLo := dayFull ? dayLo : na
+    prevDayC  := nz(close[1], close)
+    dayHi     := high
+    dayLo     := low
+    dayOpen   := open
+    dayFull   := true
+else
+    if na(dayHi)
+        dayHi   := high
+        dayLo   := low
+        dayOpen := na
+    dayHi := math.max(dayHi, high)
+    dayLo := math.min(dayLo, low)
+
+var float asiaHiL = na
+var float asiaLoL = na
+var float asiaHiK = na
+var float asiaLoK = na
+if lvAsiaStart
+    asiaHiL := high
+    asiaLoL := low
+if lvInAsia
+    asiaHiL := math.max(nz(asiaHiL, high), high)
+    asiaLoL := math.min(nz(asiaLoL, low),  low)
+if lvAsiaEnd and not na(asiaHiL)
+    asiaHiK := asiaHiL
+    asiaLoK := asiaLoL
+asiaHi = lvInAsia ? asiaHiL : asiaHiK
+asiaLo = lvInAsia ? asiaLoL : asiaLoK
+
+var float lonHiL = na
+var float lonLoL = na
+var float lonHiK = na
+var float lonLoK = na
+if lvLonStart
+    lonHiL := high
+    lonLoL := low
+if lvInLon
+    lonHiL := math.max(nz(lonHiL, high), high)
+    lonLoL := math.min(nz(lonLoL, low),  low)
+if lvLonEnd and not na(lonHiL)
+    lonHiK := lonHiL
+    lonLoK := lonLoL
+lonHi = lvInLon ? lonHiL : lonHiK
+lonLo = lvInLon ? lonLoL : lonLoK
+
+var float open0630 = na
+var int   day0630  = -1
+var float open1500 = na
+var int   day1500  = -1
+if lvX0630
+    open0630 := time == lvTs0630 ? open : na
+    day0630  := lvDd
+if lvX1500
+    open1500 := time == lvTs1500 ? open : na
+    day1500  := lvDd
+o0630 = day0630 == lvDd ? open0630 : na
+o1500 = day1500 == lvDd ? open1500 : na
+
+var float ibHiL = na
+var float ibLoL = na
+var float ibHi = na
+var float ibLo = na
+if lvNewDay
+    ibHiL := na
+    ibLoL := na
+    ibHi  := na
+    ibLo  := na
+if lvInIB
+    ibHiL := math.max(nz(ibHiL, high), high)
+    ibLoL := math.min(nz(ibLoL, low),  low)
+    ibHi  := ibHiL
+    ibLo  := ibLoL
+
+var float vwPV = 0.0
+var float vwVol = 0.0
+if lvX0630 or lvNewDay
+    vwPV  := 0.0
+    vwVol := 0.0
+if time >= lvTs0630
+    vwPV  := vwPV + hlc3 * volume
+    vwVol := vwVol + volume
+sessVWAP = vwVol > 0 ? vwPV / vwVol : na
+
+pwh_v   = request.security("", "W", high[1], lookahead = barmerge.lookahead_on)
+pwl_v   = request.security("", "W", low[1],  lookahead = barmerge.lookahead_on)
+wk_open = request.security("", "W", open,    lookahead = barmerge.lookahead_on)
+pwo_v   = request.security("", "W", open[1], lookahead = barmerge.lookahead_on)
+mo_v    = request.security("", "M", open,    lookahead = barmerge.lookahead_on)
+pmo_v   = request.security("", "M", open[1], lookahead = barmerge.lookahead_on)
+pmoh_v  = request.security("", "M", high[1], lookahead = barmerge.lookahead_on)
+pmol_v  = request.security("", "M", low[1],  lookahead = barmerge.lookahead_on)
+
+int  m_start_t = time("M")
+bool roll_m    = ta.change(time("M")) != 0
+var bool  mSeen  = false
+var float mHiAcc = na
+var float mLoAcc = na
+if roll_m
+    mSeen  := not na(m_start_t) and time == m_start_t
+    mHiAcc := na
+    mLoAcc := na
+mh_v = mSeen ? mHiAcc : na
+ml_v = mSeen ? mLoAcc : na
+mHiAcc := math.max(nz(mHiAcc, high), high)
+mLoAcc := math.min(nz(mLoAcc, low), low)
+
+// ================= TIMEFRAME CLOSES vs THE 4H OPEN (v3.3, Mac 11/25) =================
+// For each timeframe: its live close, its last COMPLETED close and when the current candle closes.
+// (On charts above a row's timeframe TradingView returns that timeframe's latest intrabar.)
+[k3c, k3p, k3t]    = request.security(syminfo.tickerid, "3",  [close, close[1], time_close], lookahead = barmerge.lookahead_off)
+[k5c, k5p, k5t]    = request.security(syminfo.tickerid, "5",  [close, close[1], time_close], lookahead = barmerge.lookahead_off)
+[k15c, k15p, k15t] = request.security(syminfo.tickerid, "15", [close, close[1], time_close], lookahead = barmerge.lookahead_off)
+[k30c, k30p, k30t] = request.security(syminfo.tickerid, "30", [close, close[1], time_close], lookahead = barmerge.lookahead_off)
+[k60c, k60p, k60t] = request.security(syminfo.tickerid, "60", [close, close[1], time_close], lookahead = barmerge.lookahead_off)
+
+// ================= CHART-CANDLE LIFE (drives the path line) =================
+// The path line follows the candle of the timeframe being viewed (e.g. the forming 30m candle),
+// using Mac's definitions (v3.2): RECLAIM = a 3m / 5m close through the open, EXPANSION = new candle prices after it
+// -> RECLAIM (back through that candle's open) -> EXPANSION -> TARGET (previous chart candle high/low) -> CLOSED.
+// Order inside the candle comes from its 1-minute bars (5-minute above 1H); on a 1m chart, from live ticks.
+int chSec = timeframe.in_seconds()
+int confSec = confTF == "3m" ? 180 : 300
+string ltf = chSec > confSec ? (confTF == "3m" ? "3" : "5") : "1"
+[sbO, sbH, sbL, sbC] = request.security_lower_tf(syminfo.tickerid, ltf, [open, high, low, close])
+varip tk = array.new_float()
+varip int tkBar = -1
+if barstate.islast and chSec <= 60
+    if bar_index != tkBar
+        array.clear(tk)
+        tkBar := bar_index
+        array.push(tk, open)
+        array.push(tk, close >= open ? low : high)
+        array.push(tk, close >= open ? high : low)
+    if array.size(tk) < 4000 and close != array.get(tk, array.size(tk) - 1)
+        array.push(tk, close)
+
+// v3.2 (Mac 11/25), Mac's definitions, no percentages:
+//   RECLAIM   = a 3m / 5m candle (input "Reclaim confirmed by") CLOSES through the open. Direction = the side it closes on.
+//               Every such close counts: closing back the other way is a reclaim the other way (the latest one wins).
+//   EXTREME   = the far point the candle reached on the other side of the open before that close.
+//               Before the first reclaim: the side price is closing on, and its far point so far.
+//   EXPANSION = after the reclaim, price VISITS NEW PRICES for the candle in the reclaim direction
+//               (a new candle high for a bullish reclaim, a new candle low for a bearish one).
+//   Right now, after the reclaim:  EXPANDING (making new prices now) / RETEST (back at the open, no close through)
+//               / CONSOLIDATING (inside the candle's range, no new prices).
+// Sub-bars are the confirmation candles (3m / 5m); on charts at or below that timeframe, 1m bars (ticks on 1m).
+// Returns: dir, extreme, reclaimed, expanded, now (0 -, 1 EXPANDING, 2 CONSOLIDATING, 3 RETEST), expansion peak,
+//          extreme set on the last sub-bar, candle high, candle low, reclaim count, flips
+f_life(float[] ao, float[] ah, float[] al, float[] ac, float O, float tol, float rtZone) =>
+    int dir = 0
+    float ext = na
+    bool recl = false
+    bool expd = false
+    int nowT = 0
+    int extI = -1
+    int recI = -1
+    bool rtH = false
+    int rCount = 0
+    int flips = 0
+    int segSide = 0
+    float segHi = O
+    float segLo = O
+    float sHi = O
+    float sLo = O
+    float pkHi = na
+    float pkLo = na
+    int n = array.size(ah)
+    if n > 0
+        for i = 0 to n - 1
+            float h = array.get(ah, i)
+            float l = array.get(al, i)
+            float c = array.get(ac, i)
+            float prevHi = sHi
+            float prevLo = sLo
+            sHi := math.max(sHi, h)
+            sLo := math.min(sLo, l)
+            segHi := math.max(segHi, h)
+            segLo := math.min(segLo, l)
+            int cSide = c > O + tol ? 1 : c < O - tol ? -1 : segSide
+            bool crossed = false
+            if segSide == 0
+                // v3.6: the side price visited FIRST after the open starts the first segment (a dip below the open that
+                // is followed by a 5m close above it is a bullish reclaim, not a drive up from the open)
+                float o = array.get(ao, i)
+                bool upB = c >= o
+                int fv = upB ? (l < O - tol ? -1 : h > O + tol ? 1 : 0) : (h > O + tol ? 1 : l < O - tol ? -1 : 0)
+                segSide := fv != 0 ? fv : cSide
+            if segSide != 0 and cSide != segSide
+                // a confirmation candle closed through the open: RECLAIM in the direction it closed
+                crossed := true
+                if dir != 0 and recl and dir != cSide
+                    flips += 1
+                    rCount := 0
+                ext := segSide == 1 ? segHi : segLo
+                extI := i
+                dir := cSide
+                recl := true
+                // the reclaim candle itself may already visit new prices for the candle
+                expd := (cSide == 1 and h > prevHi) or (cSide == -1 and l < prevLo)
+                rCount += 1
+                recI := i
+                pkHi := h
+                pkLo := l
+                rtH := false
+                segSide := cSide
+                segHi := cSide == 1 ? h : c
+                segLo := cSide == -1 ? l : c
+            if not recl and segSide != 0
+                // before the first reclaim: the extreme is forming on the cSide price is closing on
+                float e0 = segSide == 1 ? segHi : segLo
+                if na(ext) or e0 != ext
+                    extI := i
+                ext := e0
+                dir := -segSide
+            if recl and not crossed
+                pkHi := math.max(pkHi, h)
+                pkLo := math.min(pkLo, l)
+                bool newP = dir == 1 ? h > prevHi : l < prevLo
+                if newP
+                    expd := true
+                // RETEST HELD: after the reclaim a confirmation candle came back to the open zone and closed on the reclaim side
+                if (dir == 1 and l <= O + rtZone and c > O) or (dir == -1 and h >= O - rtZone and c < O)
+                    rtH := true
+                if i == n - 1
+                    nowT := newP ? 1 : (dir == 1 ? l <= O + 2 * syminfo.mintick : h >= O - 2 * syminfo.mintick) ? 3 : 2
+            else if recl and crossed and i == n - 1
+                nowT := expd ? 1 : 3
+    float peak = dir == 1 ? pkHi : pkLo
+    [dir, ext, recl, expd, nowT, peak, n > 0 and extI == n - 1, sHi, sLo, rCount, flips, rtH]
+
+// reference size of a chart candle: the larger of the previous candle's range and the 14-candle ATR
+// (a tiny previous candle no longer makes every wiggle around the open count)
+float bRef = math.max(nz(high[1] - low[1]), nz(ta.atr(14)))
+float rtZoneP = rtTicks * syminfo.mintick
+[bSideL, bExtPL, bRFL, bExpL, bNowL, bPeakL, bExtL, sHiL, sLoL, bRcL, bFlL, bRtL] = f_life(sbO, sbH, sbL, sbC, open, syminfo.mintick / 2, rtZoneP)
+[bSideT, bExtPT, bRFT, bExpT, bNowT, bPeakT, bExtT, sHiT, sLoT, bRcT, bFlT, bRtT] = f_life(tk, tk, tk, tk, open, syminfo.mintick / 2, rtZoneP)
+bool useTicks = chSec <= 60
+bool bRetest = useTicks ? bRtT : bRtL
+int bSide = useTicks ? bSideT : bSideL
+float bExtRaw = useTicks ? bExtPT : bExtPL
+float cHiS = useTicks ? sHiT : sHiL
+float cLoS = useTicks ? sLoT : sLoL
+// when the extreme is the candle's own high/low, show the chart candle's exact price (1m feed can differ by a few ticks)
+int bRCount = useTicks ? bRcT : bRcL
+int bFlips = useTicks ? bFlT : bFlL
+// the extreme is the candle's own low (bullish) / high (bearish) unless the model has flipped: use the chart
+// candle's exact price (the 1m feed can differ by a few ticks); after a flip, snap only when within 4 ticks
+f_snapExt(int sd, float ex, int fl, float lo, float hi) =>
+    sd == 1 and (fl == 0 or math.abs(ex - lo) <= 12 * syminfo.mintick) ? lo : sd == -1 and (fl == 0 or math.abs(ex - hi) <= 12 * syminfo.mintick) ? hi : ex
+float bExtP = f_snapExt(bSide, bExtRaw, bFlips, low, high)
+bool bRF = useTicks ? bRFT : bRFL
+bool bExp = useTicks ? bExpT : bExpL
+int bNow = useTicks ? bNowT : bNowL
+bool bRC = bRF
+bool bLostS = false
+float bPeak = useTicks ? bPeakT : bPeakL
+bool bExtLive = useTicks ? bExtT : bExtL
+string tfTxt = chSec < 3600 ? str.tostring(math.round(chSec / 60)) + "m" : str.tostring(math.round(chSec / 3600)) + "H"
+
+// effective geometry (mobile mode packs the drawings close to the last bar so they fit a phone screen)
+int eP4 = mobile ? 3 : offP4H
+int eC4 = mobile ? 8 : offC4H
+int eW = mobile ? 2 : candleW
+int ePath = mobile ? 10 : offPath
+int eStep = mobile ? 3 : pathStep
+int eExt = extStep
+string eSize = mobile ? mobSizeS : dashSizeS
+string lblSz = mobile ? size.normal : size.small
+
+// the current 4H candle's confirmation candles (3m / 5m; 1m on small charts), stored once per closed chart bar
+var h4o = array.new_float()
+var h4h = array.new_float()
+var h4l = array.new_float()
+var h4c = array.new_float()
+if newC
+    array.clear(h4o)
+    array.clear(h4h)
+    array.clear(h4l)
+    array.clear(h4c)
+if barstate.isconfirmed and inSess
+    if chSec <= 60 or array.size(sbH) == 0
+        array.push(h4o, open)
+        array.push(h4h, high)
+        array.push(h4l, low)
+        array.push(h4c, close)
+    else
+        for q = 0 to array.size(sbH) - 1
+            array.push(h4o, array.get(sbO, q))
+            array.push(h4h, array.get(sbH, q))
+            array.push(h4l, array.get(sbL, q))
+            array.push(h4c, array.get(sbC, q))
+    if array.size(h4c) > 2000
+        array.shift(h4o)
+        array.shift(h4h)
+        array.shift(h4l)
+        array.shift(h4c)
+f_biasClamp(float v, float lo, float hi) => math.max(math.min(v, hi), lo)
+// Levels PRO v2.4.2 board score, using its default registry and weights.
+f_biasScore() =>
+    float w_hold = 0.35
+    float w_push = 0.40
+    float w_flow = 0.25
+    float distant_atr = 1.5
+    string TZ = "America/Los_Angeles"
+    newDay   = ta.change(time("D", TZ)) != 0
+    inAsia   = not na(time(timeframe.period, "1500-0000", TZ))
+    inLondon = not na(time(timeframe.period, "0000-0630", TZ))
+
+    asiaStart = not barstate.isfirst and inAsia and not inAsia[1]
+    asiaEnd   = not inAsia and inAsia[1]
+    lonStart  = not barstate.isfirst and inLondon and not inLondon[1]
+    lonEnd    = not inLondon and inLondon[1]
+
+    y  = year(time, TZ)
+    mo = month(time, TZ)
+    dd = dayofmonth(time, TZ)
+    ts0630 = timestamp(TZ, y, mo, dd, 6, 30)
+    ts0730 = timestamp(TZ, y, mo, dd, 7, 30)
+    ts1500 = timestamp(TZ, y, mo, dd, 15, 0)
+
+    cross0630 = time >= ts0630 and nz(time[1]) < ts0630
+    cross1500 = time >= ts1500 and nz(time[1]) < ts1500
+    inIB      = time >= ts0630 and time < ts0730
+    atr_c  = nz(ta.atr(14), 0.0)
+    atr_sf = math.max(atr_c, syminfo.mintick * 4)
+    int biasSeconds = timeframe.in_seconds()
+    float atr_ref_raw = na
+    float h1_open = na
+    if biasSeconds > 3600
+        array<float> hourlyAtr = request.security_lower_tf(syminfo.tickerid, "60", ta.atr(14)[1])
+        atr_ref_raw := array.size(hourlyAtr) > 0 ? array.first(hourlyAtr) : na
+    else
+        [atrHour, hourOpen] = request.security(syminfo.tickerid, "60", [ta.atr(14)[1], open], lookahead = barmerge.lookahead_on)
+        atr_ref_raw := atrHour
+        h1_open := hourOpen
+    atr_ref = math.max(nz(atr_ref_raw, atr_sf * 4.0), syminfo.mintick * 20)
+
+    tf_min  = math.max(timeframe.in_seconds(timeframe.period) / 60.0, 0.1)
+    st_bars = math.max(math.round(60.0 / tf_min), 3)
+    lt_bars = math.max(math.round(360.0 / tf_min), 10)
+    a_st    = 2.0 / (st_bars + 1)
+    a_lt    = 2.0 / (lt_bars + 1)
+    band = atr_ref * 0.25
+    var float dayHi = na
+    var float dayLo = na
+    var float prevDayHi = na
+    var float prevDayLo = na
+    var float prevDayC = na
+    var float dayOpen = na
+
+    // v2.4-dev [FIX-PDH]: on a new day the PRIOR session's high/low roll first,
+    // then the new day starts from the current bar. v2.3 folded the current bar
+    // into dayHi/dayLo BEFORE the new-day roll, so PDH/PDL included the new
+    // session's first bar. A prior day whose start bar was not on the chart (the
+    // first, partial day of history) gives NA instead of a partial high/low.
+    var bool dayFull = false
+    if newDay
+        prevDayHi := dayFull ? dayHi : na
+        prevDayLo := dayFull ? dayLo : na
+        prevDayC  := nz(close[1], close)
+        dayHi     := high
+        dayLo     := low
+        dayOpen   := open
+        dayFull   := true
+    else
+        if na(dayHi)
+            // v2.4-dev [OPEN-EXACT]: the first chart bar is not a day boundary, so it
+            // does not get to be the Daily Open (OPEN_BAR_MISSING until the next day).
+            dayHi   := high
+            dayLo   := low
+            dayOpen := na
+        dayHi := math.max(dayHi, high)
+        dayLo := math.min(dayLo, low)
+
+    var float asiaHiL = na
+    var float asiaLoL = na
+    var float asiaHiK = na
+    var float asiaLoK = na
+    if asiaStart
+        asiaHiL := high
+        asiaLoL := low
+    if inAsia
+        asiaHiL := math.max(nz(asiaHiL, high), high)
+        asiaLoL := math.min(nz(asiaLoL, low),  low)
+    if asiaEnd and not na(asiaHiL)
+        asiaHiK := asiaHiL
+        asiaLoK := asiaLoL
+    asiaHi = inAsia ? asiaHiL : asiaHiK
+    asiaLo = inAsia ? asiaLoL : asiaLoK
+
+    var float lonHiL = na
+    var float lonLoL = na
+    var float lonHiK = na
+    var float lonLoK = na
+    if lonStart
+        lonHiL := high
+        lonLoL := low
+    if inLondon
+        lonHiL := math.max(nz(lonHiL, high), high)
+        lonLoL := math.min(nz(lonLoL, low),  low)
+    if lonEnd and not na(lonHiL)
+        lonHiK := lonHiL
+        lonLoK := lonLoL
+    lonHi = inLondon ? lonHiL : lonHiK
+    lonLo = inLondon ? lonLoL : lonLoK
+
+    var float open0630 = na
+    var int   day0630  = -1
+    var float open1500 = na
+    var int   day1500  = -1
+    // v2.4-dev [OPEN-EXACT]: a session open comes only from the bar that OPENS at
+    // the boundary. When the first bar past 06:30 / 15:00 starts later (chart
+    // timeframe not dividing the clock, or a data gap) the open is NA
+    // (OPEN_BAR_MISSING) instead of a later bar's open.
+    if cross0630
+        open0630 := time == ts0630 ? open : na
+        day0630  := dd
+    if cross1500
+        open1500 := time == ts1500 ? open : na
+        day1500  := dd
+    o0630 = day0630 == dd ? open0630 : na
+    o1500 = day1500 == dd ? open1500 : na
+
+    var float ibHiL = na
+    var float ibLoL = na
+    var float ibHi = na
+    var float ibLo = na
+    if newDay
+        ibHiL := na
+        ibLoL := na
+        ibHi  := na
+        ibLo  := na
+    if inIB
+        ibHiL := math.max(nz(ibHiL, high), high)
+        ibLoL := math.min(nz(ibLoL, low),  low)
+        ibHi  := ibHiL
+        ibLo  := ibLoL
+
+    var float vwPV = 0.0
+    var float vwVol = 0.0
+    if cross0630 or newDay
+        vwPV  := 0.0
+        vwVol := 0.0
+    if time >= ts0630
+        vwPV  := vwPV + hlc3 * volume
+        vwVol := vwVol + volume
+    sessVWAP = vwVol > 0 ? vwPV / vwVol : na
+
+    [pwh_v, pwl_v, wk_open, pwo_v] = request.security(syminfo.tickerid, "1W", [high[1], low[1], open, open[1]], lookahead = barmerge.lookahead_on)
+    [mo_v, pmo_v, pmoh_v, pmol_v] = request.security(syminfo.tickerid, "1M", [open, open[1], high[1], low[1]], lookahead = barmerge.lookahead_on)
+    h4_open = biasSeconds < 14400 ? request.security(syminfo.tickerid, "240", open, lookahead = barmerge.lookahead_on) : na
+    h30_open = biasSeconds < 1800 ? request.security(syminfo.tickerid, "30", open, lookahead = barmerge.lookahead_on) : na
+    float h15_open = na
+    int  m_start_t = time("M")
+    bool roll_m    = ta.change(time("M")) != 0
+    var bool  mSeen   = false
+    var float mHiAcc  = na
+    var float mLoAcc  = na
+    if roll_m
+        mSeen  := not na(m_start_t) and time == m_start_t
+        mHiAcc := na
+        mLoAcc := na
+    mh_v = mSeen ? mHiAcc : na
+    ml_v = mSeen ? mLoAcc : na
+    mHiAcc := math.max(nz(mHiAcc, high), high)
+    mLoAcc := math.min(nz(mLoAcc, low), low)
+    int NL = 27
+    var array<float> L_IMP = array.from(3.0, 3.0, 2.5, 2.0, 2.5, 2.5, 2.5, 2.5, 3.0, 2.5, 2.0, 2.0, 3.0, 3.0, 2.5, 2.0, 1.5, 3.5, 3.5, 3.0, 2.5, 3.5, 3.0, 3.0, 2.5, 4.0, 4.0)
+    array<float> L_PX = array.from(prevDayHi, prevDayLo, prevDayC, dayOpen, asiaHi, asiaLo, lonHi, lonLo, o0630, o1500, ibHi, ibLo, sessVWAP, h4_open, h1_open, h30_open, h15_open, pwh_v, pwl_v, wk_open, pwo_v, mo_v, mh_v, ml_v, pmo_v, pmoh_v, pmol_v)
+    array<bool> L_ON = array.new_bool(NL, true)
+    array.set(L_ON, 13, tf_min < 240)
+    array.set(L_ON, 14, tf_min < 60)
+    array.set(L_ON, 15, tf_min < 30)
+    array.set(L_ON, 16, false)
+    for i = 0 to NL - 2
+        float pxi = array.get(L_PX, i)
+        if array.get(L_ON, i) and not na(pxi)
+            for j = i + 1 to NL - 1
+                float pxj = array.get(L_PX, j)
+                if array.get(L_ON, j) and not na(pxj)
+                    if math.abs(pxi - pxj) <= syminfo.mintick * 2
+                        if array.get(L_IMP, j) <= array.get(L_IMP, i)
+                            array.set(L_ON, j, false)
+                        else
+                            array.set(L_ON, i, false)
+    bar_rng = math.max(high - low, syminfo.mintick)
+    buy_vol  = volume * (close - low)  / bar_rng
+    sell_vol = volume * (high - close) / bar_rng
+    delta_n  = nz(volume) > 0 ? nz((buy_vol - sell_vol) / volume, 0.0) : 0.0
+    vol_avg  = ta.sma(volume, 20)
+    vol_w    = nz(vol_avg) > 0 ? nz(math.min(volume / vol_avg, 3.0), 1.0) : 1.0
+
+    // PUSH - who is moving price. EMA of ATR-normalised per-bar returns; scaling
+    // by the window length turns "average move per bar" into "total move over the
+    // window", expressed in ATR. 2 ATR over the window = full conviction.
+    mom_raw = (close - nz(close[1], close)) / atr_sf
+    var float mom_st_e = 0.0
+    var float mom_lt_e = 0.0
+    var float flw_st_e = 0.0
+    var float flw_lt_e = 0.0
+    mom_st_e := nz(mom_st_e) * (1 - a_st) + nz(mom_raw) * a_st
+    mom_lt_e := nz(mom_lt_e) * (1 - a_lt) + nz(mom_raw) * a_lt
+    flw_st_e := nz(flw_st_e) * (1 - a_st) + nz(delta_n) * a_st
+    flw_lt_e := nz(flw_lt_e) * (1 - a_lt) + nz(delta_n) * a_lt
+
+    push_st = f_biasClamp(mom_st_e * st_bars * 0.50, -1.0, 1.0)
+    push_lt = f_biasClamp(mom_lt_e * lt_bars * 0.35, -1.0, 1.0)
+    flow_st = f_biasClamp(flw_st_e * 2.5, -1.0, 1.0)
+    flow_lt = f_biasClamp(flw_lt_e * 2.5, -1.0, 1.0)
+
+    wsum_c  = math.max(w_hold + w_push + w_flow, 0.01)
+
+    var array<float> HOLD_ST = array.new_float(NL, 0.0)
+    var array<float> HOLD_LT = array.new_float(NL, 0.0)
+    var array<float> DLT = array.new_float(NL, 0.0)
+    var array<float> DEF = array.new_float(NL, 0.0)
+    var array<float> L_LAST = array.new_float(NL, na)
+    roll_4h = ta.change(time("240")) != 0
+    roll_1h = ta.change(time("60"))  != 0
+    roll_30 = ta.change(time("30"))  != 0
+    roll_15 = ta.change(time("15"))  != 0
+    roll_w  = ta.change(time("W"))   != 0
+    float bnum = 0.0
+    float bden = 0.0
+    for i = 0 to NL - 1
+        float px = array.get(L_PX, i)
+        float lastPrice = array.get(L_LAST, i)
+        bool rolled = i == 13 ? roll_4h : i == 14 ? roll_1h : i == 15 ? roll_30 : i == 16 ? roll_15 : i <= 20 ? roll_w : roll_m
+        if i >= 13 and (rolled or (not na(px) and na(lastPrice)))
+            array.set(HOLD_ST, i, 0.0)
+            array.set(HOLD_LT, i, 0.0)
+            array.set(DLT, i, 0.0)
+            array.set(DEF, i, 0.0)
+        array.set(L_LAST, i, px)
+        bool atLevel = not na(px) and px != 0 and low <= px + band and high >= px - band
+        if na(px) or px == 0
+            array.set(HOLD_ST, i, array.get(HOLD_ST, i) * 0.95)
+            array.set(HOLD_LT, i, array.get(HOLD_LT, i) * 0.98)
+            array.set(DLT, i, array.get(DLT, i) * 0.95)
+            array.set(DEF, i, array.get(DEF, i) * 0.98)
+        else
+            float inc = (close > px ? 1.0 : -1.0) * vol_w
+            array.set(HOLD_ST, i, nz(array.get(HOLD_ST, i)) * (1 - a_st) + nz(inc) * a_st)
+            array.set(HOLD_LT, i, nz(array.get(HOLD_LT, i)) * (1 - a_lt) + nz(inc) * a_lt)
+            array.set(DLT, i, atLevel ? nz(array.get(DLT, i)) * (1 - a_st) + nz(delta_n) * a_st : array.get(DLT, i) * 0.995)
+            bool bdef = low < px and close > px and open >= px
+            bool sdef = high > px and close < px and open <= px
+            array.set(DEF, i, f_biasClamp(array.get(DEF, i) * 0.99 + (bdef ? 1.0 : 0.0) - (sdef ? 1.0 : 0.0), -3.0, 3.0))
+        if not na(px) and array.get(L_ON, i)
+            float dist_a = math.abs(close - px) / atr_ref
+            float h_st = f_biasClamp(array.get(HOLD_ST, i) / 1.5, -1.0, 1.0)
+            float h_lt = f_biasClamp(array.get(HOLD_LT, i) / 1.5, -1.0, 1.0)
+            float dl = f_biasClamp(array.get(DLT, i) * 2.0, -1.0, 1.0)
+            float df = f_biasClamp(array.get(DEF, i) / 3.0, -1.0, 1.0)
+            float flow_eff_st = atLevel ? f_biasClamp((flow_st + dl) / 1.6, -1.0, 1.0) : flow_st
+            float sc_st = (w_hold * h_st + w_push * push_st + w_flow * flow_eff_st) / wsum_c
+            float sc_lt = (w_hold * h_lt + w_push * push_lt + w_flow * flow_lt) / wsum_c
+            float raw = 0.55 * sc_st + 0.25 * sc_lt + 0.12 * dl + 0.08 * df
+            float damp = dist_a > distant_atr ? math.max(0.25, distant_atr / dist_a) : 1.0
+            float prox = 1.0 / (1.0 + dist_a)
+            float w = array.get(L_IMP, i) * prox
+            bnum += nz(raw * damp) * w
+            bden += w
+    bden > 0 ? bnum / bden : 0.0
+
+f_pattern() =>
+    float span = high - low
+    float body = math.abs(close - open)
+    bool valid = span > 0 and body >= span * patternBody / 100.0
+    bool bull = valid and close > open and high - close <= span * patternWick / 100.0
+    bool bear = valid and close < open and close - low <= span * patternWick / 100
+    bool inside = open >= math.min(open[1], close[1]) and open <= math.max(open[1], close[1])
+    bool opensOk = not patternInside or (inside and inside[1])
+    bull and bull[1] and bull[2] and close > close[1] and close[1] > close[2] and opensOk ? 1 :
+     bear and bear[1] and bear[2] and close < close[1] and close[1] < close[2] and opensOk ? -1 : 0
+
+f_observation(simple int offset, simple bool readBias) =>
+    int event = f_pattern()
+    int last = ta.valuewhen(event != 0, event, 0)
+    int age = ta.barssince(event != 0)
+    float bias = readBias ? f_biasScore() : na
+    [last[offset], age[offset], bias[offset], time_close[offset]]
+
+// Higher periods use the preceding bar. Lower periods enumerate intrabars;
+// each observation is admitted once its own close timestamp has passed.
+f_observed(simple string tf, simple bool readBias, simple string tag, int chartPattern, int chartAge, float chartScore) =>
+    int chartSeconds = timeframe.in_seconds()
+    int slotSeconds = timeframe.in_seconds(tf)
+    bool lower = slotSeconds < chartSeconds
+    bool same = slotSeconds == chartSeconds
+    int upperPattern = na
+    int upperAge = na
+    float upperBias = na
+    int upperTime = na
+    array<int> lowerPattern = na
+    array<int> lowerAge = na
+    array<float> lowerBias = na
+    array<int> lowerTime = na
+    // A fixed chart/slot relationship chooses one data route for the entire run.
+    if lower
+        [patterns, ages, scores, stamps] = request.security_lower_tf(syminfo.tickerid, tf, f_observation(0, readBias))
+        lowerPattern := patterns
+        lowerAge := ages
+        lowerBias := scores
+        lowerTime := stamps
+    else if not same
+        [pattern, age, score, stamp] = request.security(syminfo.tickerid, tf, f_observation(1, readBias), lookahead = barmerge.lookahead_on)
+        upperPattern := pattern
+        upperAge := age
+        upperBias := score
+        upperTime := stamp
+    varip int latestTime = na
+    varip int latestPattern = na
+    varip int latestAge = na
+    varip float latestBias = na
+    int count = lower ? array.size(lowerTime) : 1
+    if count > 0
+        for i = 0 to count - 1
+            int stamp = lower ? array.get(lowerTime, i) : same ? time_close : upperTime
+            bool completed = lower ? (barstate.ishistory or stamp <= timenow) : same ? barstate.isconfirmed : true
+            if completed and not na(stamp) and (na(latestTime) or stamp > latestTime)
+                int age = lower ? array.get(lowerAge, i) : same ? chartAge : upperAge
+                int pattern = lower ? array.get(lowerPattern, i) : same ? chartPattern : upperPattern
+                float bias = lower ? array.get(lowerBias, i) : same ? chartScore : upperBias
+                if patternAlert and barstate.isrealtime and not na(latestTime) and age == 0
+                    alert(syminfo.ticker + " " + tag + (pattern == 1 ? " Three White Soldiers" : " Three Black Crows"), alert.freq_all)
+                if biasAlert and tag == "15m" and barstate.isrealtime and not na(bias) and not na(latestBias) and (math.abs(bias) < 0.10) != (math.abs(latestBias) < 0.10)
+                    alert(syminfo.ticker + (math.abs(bias) < 0.10 ? " 15m bias entered CONTESTED" : " 15m bias left CONTESTED"), alert.freq_all)
+                latestTime := stamp
+                latestPattern := pattern
+                latestAge := age
+                latestBias := bias
+    [latestPattern, latestAge, latestBias]
+
+int ownPattern = f_pattern()
+int latestChartPattern = ta.valuewhen(ownPattern != 0, ownPattern, 0)
+int chartPatternAge = ta.barssince(ownPattern != 0)
+chartBiasLive = f_biasScore()
+chartBias = barstate.isconfirmed ? chartBiasLive : chartBiasLive[1]
+[p15, a15, bias15] = f_observed("15", true, "15m", latestChartPattern, chartPatternAge, chartBiasLive)
+[p30, a30, unused30] = f_observed("30", false, "30m", latestChartPattern, chartPatternAge, chartBiasLive)
+[p60, a60, bias60] = f_observed("60", true, "1H", latestChartPattern, chartPatternAge, chartBiasLive)
+[p240, a240, bias240] = f_observed("240", true, "4H", latestChartPattern, chartPatternAge, chartBiasLive)
+
+f_patternText(string tag, int pattern, int age) =>
+    tag + (na(age) or age > patternAge ? " —" : (pattern == 1 ? " 3WS" : " 3BC") + " ✓ (" + str.tostring(age) + (age == 1 ? " bar ago)" : " bars ago)"))
+
+f_biasText(string tag, float score) =>
+    float magnitude = math.abs(score)
+    string bandName = magnitude >= 0.45 ? "STRONG" : magnitude >= 0.22 ? "IN CONTROL" : magnitude >= 0.10 ? "LEANING" : "CONTESTED"
+    tag + (na(score) ? " —" : " " + (score > 0 ? "+" : "") + str.tostring(score, "0.00") + " " + bandName + (score > 0 ? " ▲" : score < 0 ? " ▼" : ""))
+
+plotshape(patternLabels and barstate.isconfirmed and ownPattern == 1, title = "Three White Soldiers",
+  style = shape.labelup, location = location.belowbar, color = #0d1117, text = "3WS", textcolor = bullCol, size = size.small, force_overlay = true)
+plotshape(patternLabels and barstate.isconfirmed and ownPattern == -1, title = "Three Black Crows",
+  style = shape.labeldown, location = location.abovebar, color = #0d1117, text = "3BC", textcolor = bearCol, size = size.small, force_overlay = true)
+
+// The total range is compared with ATR(14) × sqrt(window length) × multiplier.
+// Prior N-1 bars define the boundary for the newest close. Testing closes
+// against the final N-bar high/low would pass by construction.
+float baseHighRaw = ta.highest(high, baseBars)
+float baseLowRaw = ta.lowest(low, baseBars)
+float priorBaseHigh = ta.highest(high[1], baseBars - 1)
+float priorBaseLow = ta.lowest(low[1], baseBars - 1)
+float baseRange = baseHighRaw - baseLowRaw
+float baseAtr = ta.atr(14)
+bool baseRaw = not na(close[baseBars - 1]) and baseRange <= baseMultiple * baseAtr * math.sqrt(baseBars) and
+  math.abs(close - open[baseBars - 1]) <= baseRange * 0.25 and close >= priorBaseLow and close <= priorBaseHigh
+bool confirmedBase = barstate.isconfirmed ? baseRaw : baseRaw[1]
+float baseHigh = barstate.isconfirmed ? baseHighRaw : baseHighRaw[1]
+float baseLow = barstate.isconfirmed ? baseLowRaw : baseLowRaw[1]
+float baseClose = barstate.isconfirmed ? close : close[1]
+float approach = barstate.isconfirmed ? close[baseBars] - close[2 * baseBars] : close[baseBars + 1] - close[2 * baseBars + 1]
+
+// Confirmed narrative engine. Direction is locked by the first excursion.
+// When both sides occur in the first source bar, OHLC does not reveal order;
+// that bar's direction supplies the same path convention as the live engine.
+f_fourNow(simple int offset) =>
+    int period = time("240")
+    var float start = na
+    var float top = na
+    var float bottom = na
+    var int direction = 0
+    var bool reclaimed = false
+    var bool lost = false
+    var int stageNow = 0
+    if timeframe.change("240") or na(start)
+        start := open
+        top := open
+        bottom := open
+        direction := 0
+        reclaimed := false
+        lost := false
+        stageNow := 0
+    bool higher = high > top
+    bool lower = low < bottom
+    if direction == 0
+        bool dipped = low < start
+        bool rose = high > start
+        direction := dipped and rose ? (close >= open ? 1 : -1) : dipped ? 1 : rose ? -1 : 0
+    top := math.max(top, high)
+    bottom := math.min(bottom, low)
+    bool rightSide = direction == 1 ? close > start : direction == -1 and close < start
+    bool wrongSide = direction == 1 ? close < start : direction == -1 and close > start
+    if reclaimed and wrongSide
+        lost := true
+    if rightSide
+        bool newReclaim = not reclaimed or lost
+        reclaimed := true
+        lost := false
+        bool expansion = direction == 1 ? higher : lower
+        bool retest = direction == 1 ? low <= start + 2 * syminfo.mintick : high >= start - 2 * syminfo.mintick
+        stageNow := expansion ? 4 : retest and not newReclaim ? 5 : newReclaim ? 3 : 6
+    else if not reclaimed
+        stageNow := direction == 0 ? 0 : (direction == 1 ? lower : higher) ? 1 : 2
+    else if not lost
+        stageNow := 5
+    [period[offset], direction[offset], stageNow[offset], lost[offset], start[offset], top[offset], bottom[offset], close[offset], time_close[offset]]
+
+string nowTF = confTF == "3m" ? "3" : "5"
+[nPeriodH, nDirH, nStageH, nLostH, nOpenH, nHighH, nLowH, nCloseH, nTimeH] = request.security(syminfo.tickerid, timeframe.in_seconds() < timeframe.in_seconds(nowTF) ? nowTF : timeframe.period, f_fourNow(1), lookahead = barmerge.lookahead_on)
+[nPeriodL, nDirL, nStageL, nLostL, nOpenL, nHighL, nLowL, nCloseL, nTimeL] = request.security_lower_tf(syminfo.tickerid, nowTF, f_fourNow(0), ignore_invalid_timeframe = true)
+[nPeriodC, nDirC, nStageC, nLostC, nOpenC, nHighC, nLowC, nCloseC, nTimeC] = f_fourNow(0)
+var int nPeriod = na
+var int nDir = 0
+var int nStage = 0
+var bool nLost = false
+var float nOpen = na
+var float nHigh = na
+var float nLow = na
+var float nClose = na
+var int nStamp = na
+bool nowLower = timeframe.in_seconds() > timeframe.in_seconds(nowTF)
+bool nowSame = timeframe.in_seconds() == timeframe.in_seconds(nowTF)
+if nowLower
+    int i = array.size(nTimeL) - 1
+    while i >= 0
+        if barstate.ishistory or array.get(nTimeL, i) <= timenow
+            nPeriod := array.get(nPeriodL, i)
+            nDir := array.get(nDirL, i)
+            nStage := array.get(nStageL, i)
+            nLost := array.get(nLostL, i)
+            nOpen := array.get(nOpenL, i)
+            nHigh := array.get(nHighL, i)
+            nLow := array.get(nLowL, i)
+            nClose := array.get(nCloseL, i)
+            nStamp := array.get(nTimeL, i)
+            break
+        i -= 1
+else if not nowSame or barstate.isconfirmed
+    nPeriod := nowSame ? nPeriodC : nPeriodH
+    nDir := nowSame ? nDirC : nDirH
+    nStage := nowSame ? nStageC : nStageH
+    nLost := nowSame ? nLostC : nLostH
+    nOpen := nowSame ? nOpenC : nOpenH
+    nHigh := nowSame ? nHighC : nHighH
+    nLow := nowSame ? nLowC : nLowH
+    nClose := nowSame ? nCloseC : nCloseH
+    nStamp := nowSame ? nTimeC : nTimeH
+
+// ================= ZONES & PATIENCE: ONE SHARED STATE (v3.15) =================
+// Every zone, the background tint, the ZONE / PHASE CLOCK / TIME rows, the C4H candle border and the zone
+// alerts read this block. It comes from f_fourNow, the confirmed-state engine that also feeds the 4H NOW row,
+// so a zone cannot disagree with that row and cannot change inside a bar: it moves only when a 3m / 5m
+// confirmation candle closes. It runs on every bar, so the tint on history is the same as it was live.
+bool zCur = not na(t4) and nPeriod == t4
+int zDir = zCur ? nDir : 0
+int zStage = zCur ? nStage : 0
+bool zLost = zCur and nLost
+float zOpen = zCur ? nOpen : na
+float zHigh = zCur ? nHigh : na
+float zLow = zCur ? nLow : na
+float zClose = zCur ? nClose : na
+// The target is the P4H side in the template direction (the one the 4H NOW row names). It counts only when it lies beyond the open.
+bool zTgtOk = zDir == 1 ? p4H > zOpen : zDir == -1 ? p4L < zOpen : false
+float zTgt = zTgtOk ? (zDir == 1 ? p4H : p4L) : na
+// Shared with the 4H NOW row: tagged = the confirmed extreme reached the P4H side; drive = the confirmed close ran through the other P4H side with no reclaim.
+bool zTgtRaw = zDir != 0 and zStage >= 3 and (zDir == 1 ? zHigh >= p4H : zLow <= p4L)
+bool zDrive = zDir != 0 and zStage < 3 and (zDir == 1 ? zClose <= p4L : zClose >= p4H)
+bool zDone = zTgtOk and zTgtRaw and not zLost
+float zDistAll = zTgtOk ? math.abs(zTgt - zOpen) : na
+float zDistLeft = zTgtOk ? math.abs(zTgt - zClose) : na
+bool zNear = zTgtOk and zStage >= 3 and not zTgtRaw and zDistAll > 0 and zDistLeft <= zDistAll * nearTgtPct / 100.0
+// Phase: 0 none, 1 at the open (no extreme yet), 2 extreme forming, 3 extreme set (waiting for the reclaim),
+// 4 reclaimed (expansion zone live), 5 near the target, 6 move done (target tagged), 7 reclaim lost, 8 drive (not a setup)
+int zPh = not zCur ? 0 : zLost ? 7 : zDir == 0 ? 1 : zDrive ? 8 : zStage == 1 ? 2 : zStage == 2 ? 3 : zDone ? 6 : zNear ? 5 : 4
+// When the extreme last extended (confirmed time of the 3m / 5m candle that set it); reset on a new 4H candle.
+var int zExtT = na
+var float zExtPx = na
+if newC
+    zExtT := na
+    zExtPx := na
+if zCur and zDir != 0
+    float zExtNow = zDir == 1 ? zLow : zHigh
+    if na(zExtPx) or (zDir == 1 ? zExtNow < zExtPx : zExtNow > zExtPx)
+        zExtPx := zExtNow
+        zExtT := nz(nStamp, time)
+// Opening and closing windows follow the chart bar's own time, so they never change inside a bar.
+int zTCl = nz(time_close("240"), nz(t4, time) + 14400000)
+bool zOpenWin = openWinMin > 0 and not na(t4) and time - t4 < openWinMin * 60000
+bool zCloseWin = closeWinMin > 0 and not na(t4) and time_close >= zTCl - closeWinMin * 60000
+color zPhCol = zPh == 1 ? #6b86a8 : zPh == 2 or zPh == 3 ? #ffb300 : zPh == 4 or zPh == 5 ? (zDir == 1 ? bullCol : bearCol) : zPh == 6 ? #9e9e9e : zPh == 7 ? lostCol : zPh == 8 ? #8b5a5a : color(na)
+// Tint priority: reclaim lost > opening / closing window > phase.
+color zTintCol = not tintOn ? color(na) : zPh == 7 ? color.new(lostCol, math.max(tintTransp - 8, 60)) : zOpenWin ? color.new(#7c4dff, tintTransp) : zCloseWin ? color.new(#ce93d8, tintTransp) : zPh == 0 ? color(na) : color.new(zPhCol, tintTransp)
+bgcolor(zTintCol, title = "4H phase tint", force_overlay = true)
+// Alerts: transitions of the shared state, real-time bars only, once per transition.
+bool zReclOk = zPh >= 4 and zPh <= 6
+bool zClosingNow = closeWinMin > 0 and not na(t4) and timenow >= zTCl - closeWinMin * 60000 and timenow < zTCl
+varip bool zPrRecl = false
+varip bool zPrLost = false
+varip bool zPrDone = false
+varip bool zPrClosing = false
+if barstate.isrealtime
+    if alReclaim and zReclOk and not zPrRecl
+        alert(syminfo.ticker + " 4H RECLAIM ✓ — your expansion zone is live · " + (zDir == 1 ? "bullish ▲" : "bearish ▼") + " · reclaim line " + f_px(zOpen) + " · price " + f_px(close), alert.freq_once_per_bar)
+    if alLost and zPh == 7 and not zPrLost
+        alert(syminfo.ticker + " 4H RECLAIM LOST — your side is gone · back through the open " + f_px(zOpen) + " · price " + f_px(close), alert.freq_once_per_bar)
+    if alTarget and zPh == 6 and not zPrDone
+        alert(syminfo.ticker + " 4H TARGET TAGGED — the move is done, stand aside · " + (zDir == 1 ? "P4H HIGH " : "P4H LOW ") + f_px(zTgt) + " · price " + f_px(close), alert.freq_once_per_bar)
+    if alClosing and zClosingNow and not zPrClosing
+        alert(syminfo.ticker + " 4H CLOSING WINDOW — the 4H closes in " + str.tostring(closeWinMin) + " MIN · expect funky action near the close", alert.freq_once_per_bar)
+zPrRecl := zReclOk
+zPrLost := zPh == 7
+zPrDone := zPh == 6
+zPrClosing := zClosingNow
+
+// ================= DRAWING =================
+var bxs = array.new<box>()
+var lns = array.new<line>()
+var lbs = array.new<label>()
+var stageNames = array.from("OPEN", "EXTREME", "RECLAIM", "EXPANSION")
+var table dash = showDash ? table.new(f_pos(mobile ? mobPosS : dashPosS), 2, (mobile ? 14 : 20) + (patienceOn ? (mobile ? 2 : 3) : 0), bgcolor = dashBg, frame_color = color.new(color.gray, 60), frame_width = 1, border_color = color.new(color.gray, 80), border_width = 1, force_overlay = true) : na
+var color clear = color.new(color.black, 100)
+
+f_clear() =>
+    while array.size(bxs) > 0
+        box.delete(array.pop(bxs))
+    while array.size(lns) > 0
+        line.delete(array.pop(lns))
+    while array.size(lbs) > 0
+        label.delete(array.pop(lbs))
+
+f_candle(int cx, int hw, float o, float h, float l, float c, int bodyTr, int wickTr, string txt, color brd, int brdW) =>
+    color col = c >= o ? bullCol : bearCol
+    color edge = color.new(chart.fg_color, wickTr)
+    float top = math.max(o, c)
+    float bot = math.min(o, c)
+    array.push(bxs, box.new(left = cx - hw, top = top, right = cx + hw, bottom = bot, border_color = na(brd) ? edge : brd, border_width = na(brd) ? 1 : brdW, bgcolor = color.new(col, bodyTr), force_overlay = true))
+    array.push(lns, line.new(cx, top, cx, h, color = edge, width = wickW, force_overlay = true))
+    array.push(lns, line.new(cx, bot, cx, l, color = edge, width = wickW, force_overlay = true))
+    array.push(lbs, label.new(cx, h, txt, style = label.style_label_down, color = clear, textcolor = chart.fg_color, size = lblSz, force_overlay = true))
+
+// Keep labels just inside the view while the price-line coordinates stay independent of it.
+int visibleLeftTime = chart.left_visible_bar_time
+int visibleRightTime = chart.right_visible_bar_time
+int insetTime = ta.valuewhen(time[1] == visibleLeftTime and time <= visibleRightTime, time, 0)
+int levelLabelTime = nz(insetTime, nz(visibleLeftTime, time))
+
+// Horizontal levels start on timestamps from the data series, independent of chart panning.
+var int firstChartTime = time
+int previousFourTime = ta.valuewhen(newC, t4, 1)
+int levelLookbackTime = nz(time[lvBack], firstChartTime)
+
+f_level(int x1, int x2, int startTime, float y, color col, string sty, int w, string txt) =>
+    if not na(y)
+        array.push(lns, line.new(startTime, y, math.max(startTime + 1, nz(time_close, time)), y, xloc = xloc.bar_time, color = col, style = sty, width = w, extend = extLeft ? extend.both : extend.right, force_overlay = true))
+        string caption = txt + (nameOnly ? "" : " " + str.tostring(y, format.mintick))
+        bool inView = lvlLblS == "Visible left"
+        bool onRight = lvlLblS == "Right"
+        int anchor = inView ? levelLabelTime : onRight ? x2 : x1
+        array.push(lbs, label.new(anchor, y, caption, xloc = inView ? xloc.bar_time : xloc.bar_index,
+          style = inView or onRight ? label.style_label_left : label.style_label_right,
+          color = #0d1117, textcolor = color.white, size = lblSz, force_overlay = true))
+
+f_row(int r, string k, string v, color vc) =>
+    table.cell(dash, 0, r, k, text_color = dashTxt, text_halign = text.align_left, text_size = f_size(eSize))
+    table.cell(dash, 1, r, v, text_color = vc, text_halign = text.align_right, text_size = f_size(eSize))
+
+f_rowBg(int r, string k, string v, color vc, color bg) =>
+    table.cell(dash, 0, r, k, text_color = dashTxt, text_halign = text.align_left, text_size = f_size(eSize), bgcolor = bg, text_formatting = r == 1 or r == 2 ? text.format_bold : text.format_none)
+    table.cell(dash, 1, r, v, text_color = vc, text_halign = text.align_right, text_size = f_size(eSize), bgcolor = bg)
+
+// one timeframe row: the last COMPLETED close vs the 4H open lights the row; the live candle and its countdown follow
+f_tfDone(float cNow, float cPrev, float tCl) =>
+    na(tCl) ? cPrev : timenow >= tCl ? cNow : cPrev
+f_mmss(float ms) =>
+    int s = math.max(0, int(math.floor(ms / 1000)))
+    int h = int(s / 3600)
+    int m = int((s % 3600) / 60)
+    int c = s % 60
+    (h > 0 ? str.tostring(h) + ":" + str.tostring(m, "00") : str.tostring(m)) + ":" + str.tostring(c, "00")
+
+f_doneT(float tCl, int tfMs) => na(tCl) ? na : timenow >= tCl ? tCl : tCl - tfMs
+
+f_tfRow(int r, string k, int s, float cNow, float tCl, float O4, color upC, color dnC, color upB, color dnB) =>
+    int sl0 = cNow > O4 + syminfo.mintick / 2 ? 1 : cNow < O4 - syminfo.mintick / 2 ? -1 : 0
+    int sl = s == 9 ? sl0 * 10 : sl0
+    string v = (s == 9 ? "… no close yet this 4H" : s == 1 ? "▲ CLOSED ABOVE" : s == -1 ? "▼ CLOSED BELOW" : "= AT OPEN") + (s == 9 ? (sl0 == 1 ? " · live ▲" : sl0 == -1 ? " · live ▼" : "") : sl != s ? (sl == 1 ? " · live ▲" : sl == -1 ? " · live ▼" : " · live =") : "") + (na(tCl) or timenow >= tCl ? "" : "  " + f_mmss(tCl - timenow))
+    f_rowBg(r, k, v, s == 0 ? dashTxt : color.white, s == 1 ? upB : s == -1 ? dnB : #151e29)
+
+// level list helpers (v3.0): heavier levels are added first; a level within 2 ticks of one already listed merges into it
+f_addLv(string[] n, float[] p, int[] g, bool on, string nm, float px, int tier) =>
+    bool added = false
+    if on and not na(px)
+        bool dup = false
+        int sz = array.size(p)
+        if sz > 0
+            for j = 0 to sz - 1
+                if not dup and math.abs(array.get(p, j) - px) <= syminfo.mintick * 2
+                    dup := true
+                    if array.get(g, j) > 0
+                        array.set(n, j, array.get(n, j) + " +" + nm)
+        if not dup
+            array.push(n, nm)
+            array.push(p, px)
+            array.push(g, tier)
+            added := true
+    added
+
+f_nearLv(string[] n, float[] p, float price, float tol) =>
+    string best = ""
+    float bd = tol
+    int sz = array.size(p)
+    if sz > 0 and not na(price)
+        for j = 0 to sz - 1
+            float d = math.abs(array.get(p, j) - price)
+            if d <= bd
+                bd := d
+                best := array.get(n, j)
+    best
+
+// v3.13: the level closest to price, either side (the WATCH row)
+f_watchLv(string[] n, float[] p, float price) =>
+    string wn = ""
+    float wp = na
+    float bd = 1e12
+    int sz = array.size(p)
+    if sz > 0 and not na(price)
+        for j = 0 to sz - 1
+            float d = math.abs(array.get(p, j) - price)
+            if d < bd
+                bd := d
+                wn := array.get(n, j)
+                wp := array.get(p, j)
+    [wn, wp]
+f_tgtLv(string[] n, float[] p, float from, int dir) =>
+    string tn = ""
+    float tp = na
+    float bg = 1e12
+    int sz = array.size(p)
+    if sz > 0 and not na(from) and dir != 0
+        for j = 0 to sz - 1
+            float pj = array.get(p, j)
+            float gap = dir == 1 ? pj - from : from - pj
+            if gap > syminfo.mintick * 4 and gap < bg
+                bg := gap
+                tn := array.get(n, j)
+                tp := pj
+    [tn, tp]
+
+f_nm(string full, string ab) => mobile ? ab : full
+// compact TF cell for mobile: 3▼ = last close below the 4H open, 1H▲→▼ = last close above but live below, 15… = no close yet this 4H
+f_tsM(string k, int s, int sl) =>
+    string sy = s == 1 ? "▲" : s == -1 ? "▼" : s == 9 ? "…" : "="
+    k + sy + (s != 9 and sl != 0 and s != sl ? "→" + (sl == 1 ? "▲" : "▼") : "")
+// v3.4: the target is the first level beyond the entry that pays at least minRew (levels closer than that are skipped)
+f_tgtR(string[] n, float[] p, float from, int dir, float minRew) =>
+    string tn = ""
+    float tp = na
+    float bg = 1e12
+    int sz = array.size(p)
+    if sz > 0 and not na(from) and dir != 0
+        for j = 0 to sz - 1
+            float pj = array.get(p, j)
+            float gap = dir == 1 ? pj - from : from - pj
+            if gap >= math.max(minRew, syminfo.mintick * 4) and gap < bg
+                bg := gap
+                tn := array.get(n, j)
+                tp := pj
+    [tn, tp]
+
+// Persistent zone objects (v3.15): created once, then updated in place with set_* calls; hidden by deleting the one handle.
+var box zxNo = na
+var box zxEx = na
+var box zxTg = na
+var box zxOp = na
+var label zlNo = na
+var label zlEx = na
+var label zlOp = na
+
+f_zbox(box bx, bool show, int tl, float top, int tr, float bot, color bg, color bd, string sty) =>
+    box r = bx
+    if show and not na(top) and not na(bot) and tr > tl
+        if na(r)
+            r := box.new(left = tl, top = top, right = tr, bottom = bot, border_color = bd, border_width = 1, border_style = sty, xloc = xloc.bar_time, bgcolor = bg, force_overlay = true)
+        else
+            box.set_lefttop(r, tl, top)
+            box.set_rightbottom(r, tr, bot)
+            box.set_bgcolor(r, bg)
+            box.set_border_color(r, bd)
+            box.set_border_style(r, sty)
+    else if not na(r)
+        box.delete(r)
+        r := na
+    r
+
+f_zlabel(label lb, bool show, int tx, float y, string txt, color tc) =>
+    label r = lb
+    if show and not na(y)
+        if na(r)
+            r := label.new(tx, y, txt, xloc = xloc.bar_time, style = label.style_label_left, color = color.new(#0d1117, 15), textcolor = tc, size = size.tiny, force_overlay = true)
+        else
+            label.set_xy(r, tx, y)
+            label.set_text(r, txt)
+            label.set_textcolor(r, tc)
+    else if not na(r)
+        label.delete(r)
+        r := na
+    r
+
+if barstate.islast
+    f_clear()
+    // ---- stage
+    float tCl = nz(float(time_close("240")), float(nz(t4, time)) + 14400000.0)
+    bool closedNow = timenow >= tCl
+    float tolP = syminfo.mintick / 2
+    // 4H uses the same 4-stage life as the line (Mac 11/22): completed chart bars of this 4H candle,
+    // then the live chart bar's own 1-minute bars (ticks on a 1m chart).
+    a4o = array.copy(h4o)
+    a4h = array.copy(h4h)
+    a4l = array.copy(h4l)
+    a4c = array.copy(h4c)
+    if barstate.isconfirmed
+        // this bar is already in the stored list
+        array.clear(a4o)
+        array.clear(a4h)
+        array.clear(a4l)
+        array.clear(a4c)
+        array.concat(a4o, h4o)
+        array.concat(a4h, h4h)
+        array.concat(a4l, h4l)
+        array.concat(a4c, h4c)
+    else if useTicks and array.size(tk) > 0
+        for q = 0 to array.size(tk) - 1
+            float pq = array.get(tk, q)
+            array.push(a4o, pq)
+            array.push(a4h, pq)
+            array.push(a4l, pq)
+            array.push(a4c, pq)
+    else if array.size(sbH) > 0
+        for q = 0 to array.size(sbH) - 1
+            array.push(a4o, array.get(sbO, q))
+            array.push(a4h, array.get(sbH, q))
+            array.push(a4l, array.get(sbL, q))
+            array.push(a4c, array.get(sbC, q))
+    else
+        array.push(a4o, open)
+        array.push(a4h, high)
+        array.push(a4l, low)
+        array.push(a4c, close)
+    [side4, ext4Raw, r4, exp4, now4, pk4, el4, hi4S, lo4S, rCnt4, fl4, rt4] = f_life(a4o, a4h, a4l, a4c, kO, tolP, rtZoneP)
+    bool rc4 = r4
+    bool lostS4 = false
+    float ext4 = f_snapExt(side4, ext4Raw, fl4, kL, kH)
+    bool beyond4 = r4 and exp4
+    int stage = 1
+    if side4 != 0
+        stage := 2
+        if r4 or lostS4
+            stage := 3
+            if beyond4
+                stage := 4
+    bool lost4 = stage == 3 and lostS4 and not r4
+    string nowTxt4 = now4 == 1 ? "EXPANDING" : now4 == 3 ? "RETEST" : "CONSOLIDATING"
+    string tag = stage == 2 ? (el4 ? " FORMING" : " SET") : stage == 3 ? (rCnt4 > 1 ? " ×" + str.tostring(rCnt4) : "") + (now4 == 3 ? " · RETEST" : " · HOLDING") : stage == 4 ? " · " + nowTxt4 : ""
+    // DRIVE (v2.3): the extreme has run past the P4H's opposite side with no reclaim -> the candle is driving,
+    // not forming an extreme. Shown as the drive's direction; never counts toward FULL ALIGNMENT.
+    bool drive4 = side4 != 0 and not r4 and ((side4 == 1 and kC <= p4L) or (side4 == -1 and kC >= p4H))
+    int drv4Dir = drive4 ? -side4 : 0
+    string stageTxt = drive4 ? "2/4  DRIVE " + (drv4Dir == 1 ? "▲" : "▼") : str.tostring(stage) + "/4  " + array.get(stageNames, stage - 1) + tag
+    // ENGULFING (v2.3): body past the P4H body. FORMING while live, CONFIRMED once the 4H closes; P4H ENGULFED = the last 4H was one.
+    float p4BT = math.max(p4O, p4C)
+    float p4BB = math.min(p4O, p4C)
+    bool eng4Dn = kO >= p4BT and kC < p4BB
+    bool eng4Up = kO <= p4BB and kC > p4BT
+    bool eng4PDn = not na(p2O) and p4O >= math.max(p2O, p2C) and p4C < math.min(p2O, p2C)
+    bool eng4PUp = not na(p2O) and p4O <= math.min(p2O, p2C) and p4C > math.max(p2O, p2C)
+    string eng4Txt = eng4Dn ? (closedNow ? "CONFIRMED ▼" : "FORMING ▼") : eng4Up ? (closedNow ? "CONFIRMED ▲" : "FORMING ▲") : eng4PDn ? "P4H ENGULFED ▼" : eng4PUp ? "P4H ENGULFED ▲" : "—"
+    int eng4Dir = eng4Dn or (not eng4Up and eng4PDn) ? -1 : eng4Up or eng4PUp ? 1 : 0
+    // chart-candle stage (path line)
+    bool bClosed = timenow >= time_close
+    bool bBeyond = bRF and bExp
+    int bStage = 1
+    if bSide != 0
+        bStage := 2
+        if bRF or bLostS
+            bStage := 3
+            if bBeyond
+                bStage := 4
+    bool bLost = bStage == 3 and bLostS and not bRF
+    string bNowTxt = bNow == 1 ? "EXPANDING" : bNow == 3 ? "RETEST" : "CONSOLIDATING"
+    string bTag = bStage == 2 ? (bExtLive ? " FORMING" : " SET") : bStage == 3 ? (bRCount > 1 ? " ×" + str.tostring(bRCount) : "") + (bNow == 3 ? " · RETEST" : " · HOLDING") : bStage == 4 ? " · " + bNowTxt : ""
+    bool bDrive = bSide != 0 and not bRF and ((bSide == 1 and close <= low[1]) or (bSide == -1 and close >= high[1]))
+    int bDrvDir = bDrive ? -bSide : 0
+    string bStageTxt = bDrive ? "2/4  DRIVE " + (bDrvDir == 1 ? "▲" : "▼") : str.tostring(bStage) + "/4  " + array.get(stageNames, bStage - 1) + bTag
+    float pBT = math.max(open[1], close[1])
+    float pBB = math.min(open[1], close[1])
+    bool engDn = open >= pBT and close < pBB
+    bool engUp = open <= pBB and close > pBT
+    bool engPDn = open[1] >= math.max(open[2], close[2]) and close[1] < math.min(open[2], close[2])
+    bool engPUp = open[1] <= math.min(open[2], close[2]) and close[1] > math.max(open[2], close[2])
+    string engTxt = engDn ? (bClosed ? "CONFIRMED ▼" : "FORMING ▼") : engUp ? (bClosed ? "CONFIRMED ▲" : "FORMING ▲") : engPDn ? "LAST CANDLE ▼" : engPUp ? "LAST CANDLE ▲" : "—"
+    int engDir = engDn or (not engUp and engPDn) ? -1 : engUp or engPUp ? 1 : 0
+
+    // ---- FULL ALIGNMENT (Mac 11/22: "take trades when price is trading in full alignment")
+    //   1. P4H closed in the model's direction (switchable)
+    //   2. 4H model named, past its reclaim and not lost (RECLAIM / EXPANSION / TARGET)
+    //   3. chart-timeframe candle has the same model, past its reclaim and not lost
+    //      (RECLAIM counts only once CLOSED, switchable; EXPANSION / TARGET always count)
+    int p4Dir = na(p4O) or na(p4C) ? 0 : p4C > p4O ? 1 : p4C < p4O ? -1 : 0
+    bool ok4 = side4 != 0 and stage >= 3 and not lost4
+    bool okCh = bSide != 0 and bSide == side4 and not bLost and (bStage == 4 or (bStage == 3 and bRF and (bRC or not alReqRC or useTicks)))
+    bool okP4 = not alReqP4 or p4Dir == side4
+    int alDir = ok4 and okCh and okP4 ? side4 : 0
+    string alWhy = drive4 ? "4H DRIVE" : bDrive ? tfTxt + " DRIVE" : side4 == 0 ? "4H EXTREME NOT SET" : not okP4 ? "P4H AGAINST" : not ok4 ? (lost4 ? "4H RECLAIM LOST" : "4H NOT RECLAIMED") : bSide != side4 ? tfTxt + " AGAINST 4H" : bLost ? tfTxt + " RECLAIM LOST" : tfTxt + " NOT RECLAIMED"
+    string fullTxt = alDir == 1 ? "LONG ✓" : alDir == -1 ? "SHORT ✓" : "NO · " + alWhy
+    varip int alLast = 0
+    if alAlert and alDir != 0 and alDir != alLast and barstate.isrealtime
+        alert(syminfo.ticker + " FULL ALIGNMENT " + (alDir == 1 ? "LONG" : "SHORT") + " · 4H " + array.get(stageNames, stage - 1) + " · " + tfTxt + " " + array.get(stageNames, bStage - 1) + " · price " + str.tostring(close, format.mintick), alert.freq_once_per_bar)
+    alLast := alDir
+
+    int hw = int(eW / 2)
+    int rightOff = 8
+    if showCandles
+        rightOff := math.max(rightOff, math.max(eP4, eC4) + hw + 2)
+    if showPath
+        rightOff := math.max(rightOff, ePath + 4 * eStep + (mobile ? 10 : 14))
+    rightOff := math.min(rightOff, 450)
+
+    // ---- Element 1: side candles
+    if showCandles
+        if not na(p4O)
+            f_candle(bar_index + eP4, hw, p4O, p4H, p4L, p4C, p4Transp, p4WickTr, "P4H", color(na), 1)
+        if not na(kO)
+            f_candle(bar_index + eC4, hw, kO, kH, kL, kC, c4Transp, 0, mobile ? "C4H" : "C4H LIVE", c4TintOn and zPh != 0 ? zPhCol : color(na), 2)
+
+    // ---- Element 2: formation path of the CHART-timeframe candle (not the 4H)
+    if showPath
+        // the chart candle's 4 stages, always all identified:
+        //   a stage is drawn and labelled only once it has happened (Mac 11/22); "◀" marks the stage price is in now.
+        //   Everything is rebuilt from the current chart bar on every tick, so a new candle starts a new path.
+        int x0 = bar_index + ePath
+        int xO = x0 + eStep
+        // v3.10 (Mac 11/26: extreme line too flat): the open → extreme → reclaim legs are only eExt bars wide,
+        // so the liquidity grab after the open draws as a sharp spike; the expansion keeps the normal step
+        int xE = xO + eExt
+        int xR = xE + eExt
+        int xX = xR + eStep
+        string tagSty = pathLblS == "Right" ? label.style_label_left : label.style_label_right
+        // v3.9 (Mac 11/26: labels hard to read): solid plates, and each stage label sits ABOVE or BELOW its point
+        // so neighbouring stages never print on top of each other (the extreme, the reclaim and the expansion alternate)
+        color plate = #0d1117
+        int sd = bSide == 0 ? 1 : bSide
+        string stAbove = label.style_label_down
+        string stBelow = label.style_label_up
+        string sOpen = sd == 1 ? label.style_label_lower_right : label.style_label_upper_right
+        string sTitle = sd == 1 ? label.style_label_upper_right : label.style_label_lower_right
+        string sExt = sd == 1 ? stBelow : stAbove
+        string sRcl = pathLblS == "Left" ? (sd == 1 ? label.style_label_lower_right : label.style_label_upper_right) : (sd == 1 ? label.style_label_lower_left : label.style_label_upper_left)
+        string sExp = sd == 1 ? stAbove : stBelow
+        string sNow = sd == 1 ? stBelow : stAbove
+        array.push(lbs, label.new(x0, open, mobile ? tfTxt : tfTxt + " CANDLE", style = bSide == 0 ? label.style_label_right : sTitle, color = clear, textcolor = pathCol, size = lblSz, force_overlay = true))
+        array.push(lns, line.new(x0, open, xO, open, color = pathCol, width = pathW, force_overlay = true))
+        int curX = xO
+        float curY = open
+        if bSide == 0
+            array.push(lbs, label.new(xO, open, mobile ? "1 OPEN ◀" : "1 OPEN ◀  waiting for the extreme", style = tagSty, color = plate, textcolor = pathCol, size = lblSz, force_overlay = true))
+        else
+            array.push(lbs, label.new(xO, open, "1 OPEN", style = sOpen, color = plate, textcolor = #d1d4dc, size = lblSz, force_overlay = true))
+            array.push(lns, line.new(xO, open, xE, bExtP, color = pathCol, width = pathW, force_overlay = true))
+            bool atExt = not bRF and not bLost
+            string extLbl = mobile ? (bDrive ? "2 DRIVE" + (bDrvDir == 1 ? " ▲" : " ▼") : "2 EXTREME") : bDrive ? "2 DRIVE " + (bDrvDir == 1 ? "▲ " : "▼ ") + f_px(bExtP) : "2 EXTREME " + f_px(bExtP)
+            color extCol = bDrive ? (bDrvDir == 1 ? bullCol : bearCol) : atExt ? pathCol : #d1d4dc
+            array.push(lbs, label.new(xE, bExtP, extLbl + (atExt ? " ◀" : ""), style = sExt, color = plate, textcolor = extCol, size = lblSz, force_overlay = true))
+            if atExt
+                curX := xE
+                curY := bExtP
+            else
+                array.push(lns, line.new(xE, bExtP, xR, open, color = pathCol, width = pathW, force_overlay = true))
+                bool atRcl = bStage == 3 and not bLost
+                array.push(lbs, label.new(xR, open, mobile ? "3 RECLAIM" + (atRcl ? (bNow == 3 ? " · RETEST ◀" : " ◀") : "") : "3 RECLAIM" + (bRCount > 1 ? " ×" + str.tostring(bRCount) : "") + (atRcl ? (bNow == 3 ? " · RETEST ◀" : " · HOLDING ◀") : ""), style = sRcl, color = plate, textcolor = atRcl ? pathCol : #eef0f4, size = lblSz, force_overlay = true))
+                if bLost
+                    array.push(lns, line.new(xR, open, xX, close, color = lostCol, width = pathW, style = line.style_dashed, force_overlay = true))
+                    array.push(lbs, label.new(xX, close, "RECLAIM LOST ◀", style = sNow, color = plate, textcolor = lostCol, size = lblSz, force_overlay = true))
+                    curX := xX
+                    curY := close
+                else if bStage >= 4
+                    // the expansion leg goes to the new prices the candle visited; the live price is marked after it
+                    array.push(lns, line.new(xR, open, xX, bPeak, color = pathCol, width = pathW, force_overlay = true))
+                    array.push(lbs, label.new(xX, bPeak, (mobile ? "4 EXPANSION" : "4 EXPANSION " + f_px(bPeak)) + (bNow == 1 ? " ◀" : ""), style = sExp, color = plate, textcolor = bNow == 1 ? pathCol : #eef0f4, size = lblSz, force_overlay = true))
+                    curX := xX
+                    curY := bPeak
+                    if bNow != 1
+                        array.push(lns, line.new(xX, bPeak, xX + eStep, close, color = pathCol, width = 1, style = line.style_dotted, force_overlay = true))
+                        array.push(lbs, label.new(xX + eStep, close, (bNow == 3 ? "RETEST" : mobile ? "CONS" : "CONSOLIDATING") + " ◀", style = sNow, color = plate, textcolor = pathCol, size = lblSz, force_overlay = true))
+                        curX := xX + eStep
+                        curY := close
+                else
+                    // reclaimed, no new prices yet: mark the live price beside the reclaim
+                    array.push(lns, line.new(xR, open, xX, close, color = pathCol, width = 1, style = line.style_dotted, force_overlay = true))
+                    curX := xX
+                    curY := close
+        array.push(lbs, label.new(curX, curY, "", style = label.style_circle, color = bLost ? lostCol : pathCol, size = size.tiny, force_overlay = true))
+
+    if showLevels
+        int x1 = na(p4Start) ? bar_index - 30 : math.max(p4Start, bar_index - 4900)
+        int x2 = bar_index + rightOff
+        f_level(x1, x2, nz(previousFourTime, nz(time[30], firstChartTime)), p4H, p4hHiCol, f_sty(p4hHiSty), lvlW, mobile ? "P4H H" : "P4H HIGH")
+        f_level(x1, x2, nz(previousFourTime, nz(time[30], firstChartTime)), p4L, p4hLoCol, f_sty(p4hLoSty), lvlW, mobile ? "P4H L" : "P4H LOW")
+        f_level(x1, x2, nz(previousFourTime, nz(time[30], firstChartTime)), p4O, p4hOpCol, f_sty(p4hOpSty), lvlW, mobile ? "P4H O" : "P4H OPEN")
+        f_level(x1, x2, nz(t4, time), kO, c4hOpCol, f_sty(c4hOpSty), c4hOpW, mobile ? "C4H O" : "C4H OPEN")
+
+    // ---- Element 4: dashboard
+    // ---- YOUR LEVELS (v3.0): the 4H references first, then Levels PRO v2.4.2's set by its own weights ----
+    lvN = array.new_string()
+    lvP = array.new_float()
+    lvG = array.new_int()
+    drawnN = array.new_string()
+    drawnP = array.new_float()
+    f_addLv(lvN, lvP, lvG, true, "P4H H", p4H, 0)
+    f_addLv(lvN, lvP, lvG, true, "P4H L", p4L, 0)
+    f_addLv(lvN, lvP, lvG, true, "C4H O", kO, 0)
+    f_addLv(lvN, lvP, lvG, true, "P4H O", p4O, 0)
+    if showLevels and array.size(lvN) > 0
+        for j = 0 to array.size(lvN) - 1
+            array.push(drawnN, array.get(lvN, j))
+            array.push(drawnP, array.get(lvP, j))
+    if showLv
+        f_addLv(lvN, lvP, lvG, lvPM, "PMoH", pmoh_v, 3)
+        f_addLv(lvN, lvP, lvG, lvPM, "PMoL", pmol_v, 3)
+        f_addLv(lvN, lvP, lvG, lvWeek, "PWH", pwh_v, 3)
+        f_addLv(lvN, lvP, lvG, lvWeek, "PWL", pwl_v, 3)
+        f_addLv(lvN, lvP, lvG, lvMO, "MO", mo_v, 3)
+        f_addLv(lvN, lvP, lvG, lvPDH, "PDH", prevDayHi, 2)
+        f_addLv(lvN, lvP, lvG, lvPDH, "PDL", prevDayLo, 2)
+        f_addLv(lvN, lvP, lvG, lvOpens, f_nm("06:30 Open", "NYO"), o0630, 1)
+        f_addLv(lvN, lvP, lvG, lvVW, f_nm("VWAP", "VW"), sessVWAP, 2)
+        f_addLv(lvN, lvP, lvG, lvWeek, f_nm("Week Open", "WO"), wk_open, 3)
+        f_addLv(lvN, lvP, lvG, lvMHML, "MH", mh_v, 3)
+        f_addLv(lvN, lvP, lvG, lvMHML, "ML", ml_v, 3)
+        f_addLv(lvN, lvP, lvG, lvPDC, "PDC", prevDayC, 2)
+        f_addLv(lvN, lvP, lvG, lvAsia, f_nm("Asia High", "AH"), asiaHi, 1)
+        f_addLv(lvN, lvP, lvG, lvAsia, f_nm("Asia Low", "AL"), asiaLo, 1)
+        f_addLv(lvN, lvP, lvG, lvLon, f_nm("London High", "LH"), lonHi, 1)
+        f_addLv(lvN, lvP, lvG, lvLon, f_nm("London Low", "LL"), lonLo, 1)
+        f_addLv(lvN, lvP, lvG, lvOpens, f_nm("15:00 Open", "1500"), o1500, 1)
+        f_addLv(lvN, lvP, lvG, lvPWO, "PWO", pwo_v, 3)
+        f_addLv(lvN, lvP, lvG, lvPM, "PMO", pmo_v, 3)
+        f_addLv(lvN, lvP, lvG, lvDO, f_nm("Daily Open", "DO"), dayOpen, 2)
+        f_addLv(lvN, lvP, lvG, lvIB, f_nm("IB High", "IBH"), ibHi, 1)
+        f_addLv(lvN, lvP, lvG, lvIB, f_nm("IB Low", "IBL"), ibLo, 1)
+        // draw the nearest N (the 4H references are drawn by the level lines above)
+        int nL = array.size(lvP)
+        int maxN = mobile ? lvMaxMob : lvMax
+        if nL > 0
+            for j = 0 to nL - 1
+                int tr = array.get(lvG, j)
+                if tr > 0
+                    float pj = array.get(lvP, j)
+                    float dj = math.abs(pj - close)
+                    int rk = 0
+                    for q = 0 to nL - 1
+                        if q != j and array.get(lvG, q) > 0 and math.abs(array.get(lvP, q) - close) < dj
+                            rk += 1
+                    if rk < maxN
+                        array.push(drawnN, array.get(lvN, j))
+                        array.push(drawnP, pj)
+                        color lc = tr == 3 ? lvColW : tr == 2 ? lvColD : lvColS
+                        int lx1 = math.max(0, bar_index - lvBack)
+                        int lx2 = bar_index + rightOff + (mobile ? 3 : 0)
+                        f_level(lx1, lx2, levelLookbackTime, pj, lc, tr == 1 ? line.style_dotted : line.style_solid, tr == 3 ? 2 : 1, array.get(lvN, j))
+
+    // ---- AT LEVEL: an extreme that formed at one of the levels (a sweep of a level, then the reclaim = the A+ setup)
+    float tolB = math.max(syminfo.mintick * 4, bRef * atLvlPct / 100)
+    float tol4L = math.max(syminfo.mintick * 4, nz(p4H - p4L) * atLvlPct / 200)
+    string atB = bSide != 0 and not bDrive ? f_nearLv(lvN, lvP, bExtP, tolB) : ""
+    string at4 = side4 != 0 and not drive4 ? f_nearLv(lvN, lvP, ext4, tol4L) : ""
+    string atTxt = atB == "" and at4 == "" ? "—" : (atB != "" ? tfTxt + " extreme at " + atB : "") + (atB != "" and at4 != "" ? " · " : "") + (at4 != "" ? "4H extreme at " + at4 : "")
+
+    // ---- TRADE PLAN (v3.0): WAIT -> ARMED -> GO, or INVALID / SKIP
+    //   WAIT    the 4H is not ready (no extreme, DRIVE, P4H against, not reclaimed or reclaim lost) or the chart candle is not with it
+    //   ARMED   the 4H is past its reclaim with P4H; the chart candle has its extreme in the same direction; waiting for its reclaim
+    //   GO      FULL ALIGNMENT: the chart candle's reclaim is confirmed (or it is expanding); entry = its open, stop beyond its extreme
+    //   SKIP    GO, but the next level gives less than the minimum R
+    //   INVALID the chart candle's reclaim was lost
+    int D = side4
+    int pState = 0
+    string pWhy = ""
+    float eP = open
+    float sP = na
+    string tN = ""
+    float tP = na
+    float rr = na
+    if drive4
+        pWhy := "4H DRIVE"
+    else if D == 0
+        pWhy := "4H no extreme yet"
+    else if not okP4
+        pWhy := "P4H against"
+    else if lost4
+        pWhy := "4H reclaim lost"
+    else if stage < 3
+        pWhy := "4H reclaim " + f_px(kO)
+    else if bDrive or bSide == -D
+        pWhy := tfTxt + " against"
+    else if bSide == 0
+        pWhy := tfTxt + " no extreme yet"
+    else if bLost
+        pState := 3
+        pWhy := tfTxt + " reclaim lost"
+    else if alDir == D
+        pState := 2
+    else
+        pState := 1
+        pWhy := (bStage == 3 ? "reclaim forming " : "reclaim ") + f_px(open)
+    if pState == 1 or pState == 2
+        sP := D == 1 ? bExtP - stopTk * syminfo.mintick : bExtP + stopTk * syminfo.mintick
+        [tn0, tp0] = f_tgtR(lvN, lvP, eP, D, math.abs(eP - sP) * minR)
+        tN := tn0
+        tP := tp0
+        float rkP = math.abs(eP - sP)
+        rr := na(tP) or rkP <= 0 ? na : math.abs(tP - eP) / rkP
+        if pState == 2 and not na(rr) and rr < minR
+            pState := 4
+    float usd = syminfo.pointvalue * contracts
+    float riskPts = na(sP) ? na : math.abs(eP - sP)
+    float rewPts = na(tP) ? na : math.abs(tP - eP)
+    string rTxt = na(rr) ? "R —" : str.tostring(rr, "0.0") + "R"
+    string money = na(riskPts) ? "" : "-$" + str.tostring(riskPts * usd, "#,##0") + (na(rewPts) ? "" : " / +$" + str.tostring(rewPts * usd, "#,##0"))
+    string riskTxt = na(sP) ? "—" : "E " + f_px(eP) + "  S " + f_px(sP) + "  T " + (na(tP) ? "no level" : f_px(tP) + " " + tN) + "  ·  " + rTxt + "  ·  " + money
+    string riskM = na(sP) ? "—" : rTxt + "  " + money
+    string dirW = D == 1 ? "LONG" : "SHORT"
+    string star = atB != "" ? " ★" : ""
+    string planTxt = pState == 2 ? "GO " + dirW + star : pState == 4 ? "SKIP " + dirW + " · " + rTxt + star : pState == 1 ? "ARMED " + dirW + " · " + pWhy + star : pState == 3 ? "INVALID · " + pWhy : "WAIT · " + pWhy
+    color planCol = pState == 2 ? (D == 1 ? bullCol : bearCol) : pState == 1 ? #ffb300 : pState == 3 ? lostCol : pState == 4 ? #ffb300 : dashTxt
+    varip int planLast = -1
+    if planAlert and barstate.isrealtime and pState != planLast and (pState == 1 or pState == 2 or pState == 3)
+        alert(syminfo.ticker + " " + tfTxt + " " + planTxt + (atTxt != "—" ? " · " + atTxt : "") + (pState == 2 ? " · " + riskTxt : "") + " · price " + str.tostring(close, format.mintick), alert.freq_once_per_bar)
+    planLast := pState
+
+    // ---- TIMEFRAME CLOSES + ALIGNMENT (v3.3): each row = that timeframe's last completed close vs the 4H open
+    float O4 = kO
+    float tolO = syminfo.mintick / 2
+    float d3  = f_tfDone(k3c, k3p, k3t)
+    float d5  = f_tfDone(k5c, k5p, k5t)
+    float d15 = f_tfDone(k15c, k15p, k15t)
+    float d30 = f_tfDone(k30c, k30p, k30t)
+    float d60 = f_tfDone(k60c, k60p, k60t)
+    int s3 = na(d3) ? 0 : f_doneT(k3t, 180000) <= nz(t4, 0) ? 9 : d3 > O4 + tolO ? 1 : d3 < O4 - tolO ? -1 : 0
+    int s5 = na(d5) ? 0 : f_doneT(k5t, 300000) <= nz(t4, 0) ? 9 : d5 > O4 + tolO ? 1 : d5 < O4 - tolO ? -1 : 0
+    int s15 = na(d15) ? 0 : f_doneT(k15t, 900000) <= nz(t4, 0) ? 9 : d15 > O4 + tolO ? 1 : d15 < O4 - tolO ? -1 : 0
+    int s30 = na(d30) ? 0 : f_doneT(k30t, 1800000) <= nz(t4, 0) ? 9 : d30 > O4 + tolO ? 1 : d30 < O4 - tolO ? -1 : 0
+    int s60 = na(d60) ? 0 : f_doneT(k60t, 3600000) <= nz(t4, 0) ? 9 : d60 > O4 + tolO ? 1 : d60 < O4 - tolO ? -1 : 0
+    int sLive = close > O4 + tolO ? 1 : close < O4 - tolO ? -1 : 0
+    int nUp = (s3 == 1 ? 1 : 0) + (s5 == 1 ? 1 : 0) + (s15 == 1 ? 1 : 0) + (s30 == 1 ? 1 : 0) + (s60 == 1 ? 1 : 0)
+    int nDn = (s3 == -1 ? 1 : 0) + (s5 == -1 ? 1 : 0) + (s15 == -1 ? 1 : 0) + (s30 == -1 ? 1 : 0) + (s60 == -1 ? 1 : 0)
+    // only closes made inside this 4H count; a timeframe with no close yet in this 4H is "waiting"
+    int nWait = (s3 == 9 ? 1 : 0) + (s5 == 9 ? 1 : 0) + (s15 == 9 ? 1 : 0) + (s30 == 9 ? 1 : 0) + (s60 == 9 ? 1 : 0)
+    int nCl = 5 - nWait
+    int tfAl = nUp == 5 ? 1 : nDn == 5 ? -1 : 0
+    int tfPart = tfAl == 0 and nCl > 0 and nUp == nCl ? 1 : tfAl == 0 and nCl > 0 and nDn == nCl ? -1 : 0
+    string tfAlTxt = tfAl == 1 ? "5/5 CLOSED ABOVE ▲" : tfAl == -1 ? "5/5 CLOSED BELOW ▼" : tfPart != 0 ? str.tostring(nCl) + "/" + str.tostring(nCl) + (tfPart == 1 ? " ABOVE ▲" : " BELOW ▼") + " so far · " + str.tostring(nWait) + " waiting" : str.tostring(nUp) + "▲  " + str.tostring(nDn) + "▼  MIXED"
+
+    // ---- ENTRY GATE (v3.3): one answer, WAIT or ENTER, and why
+    int Dg = side4
+    bool g1 = Dg != 0 and not drive4 and okP4 and stage >= 3 and not lost4
+    bool g3 = bRF and bSide == Dg and not bDrive
+    bool g4 = g3 and bRetest
+    float sG = Dg == 1 ? bExtP - stopTk * syminfo.mintick : bExtP + stopTk * syminfo.mintick
+    [tnG, tpG] = f_tgtR(lvN, lvP, close, Dg, math.abs(close - sG) * minR)
+    float rkG = math.abs(close - sG)
+    float rrNow = na(tpG) or rkG <= 0 or Dg == 0 ? na : math.abs(tpG - close) / rkG
+    bool g5 = not na(rrNow) and rrNow >= minR
+    bool liveBeyond = Dg == 1 ? close > open + tolO : Dg == -1 ? close < open - tolO : false
+    bool unconf = g1 and liveBeyond and not g3
+    float confT = confTF == "3m" ? k3t : k5t
+    string confCd = na(confT) ? "" : f_mmss(confT - timenow)
+    bool setupOk = g1 and g3 and g5 and (entryMode == "Close" or g4)
+    // ---- PATIENCE (v3.7)
+    //   late in the 4H: no new entries in its last lateMin minutes
+    float minsLeft = (tCl - timenow) / 60000.0
+    bool lateG = lateMin > 0 and not closedNow and minsLeft < lateMin
+    bool enter = setupOk and not lateG
+    //   chasing: price already ran more than chaseR R past the entry -> LIMIT back at the entry
+    float rkE = math.abs(open - sG)
+    float pastR = Dg == 0 or rkE <= 0 ? 0.0 : (Dg == 1 ? close - open : open - close) / rkE
+    bool chase = enter and pastR > chaseR
+    // ---- A+ SETUP (v3.11, Mac 11/26 on MES: "We retested the PDL and slammed down as expected with timeframe alignment")
+    //   the ENTER gate + the extreme was a sweep/retest of a level + the fast closes (3m, 5m) AND the live price
+    //   are beyond the 4H open in the trade direction. 15m/30m/1H may still be on their earlier close: they are
+    //   the slow confirmation that comes after the entry, not a precondition for it
+    string aLvN = atB != "" ? atB : at4
+    bool aAl = Dg != 0 and s3 == Dg and s5 == Dg and sLive == Dg
+    bool aPlus = enter and aLvN != "" and aAl
+    //   level in the way: the nearest level between price and the target (highlighted until price trades beyond it)
+    [wayN0, wayP0] = f_tgtLv(lvN, lvP, close, Dg)
+    bool wayOn = Dg != 0 and not na(wayP0) and (na(tpG) or wayP0 != tpG) and math.abs(wayP0 - close) < math.abs(nz(tpG, wayP0 + Dg * 1e9) - close)
+    string wayN = wayOn ? wayN0 : ""
+    float wayP = wayOn ? wayP0 : na
+    string dirG = Dg == 1 ? "LONG" : "SHORT"
+    string gateTxt = (aPlus ? "A+ " : "") + (enter ? (chase ? "ENTER " + dirG + " · LIMIT " + f_px(open) + " (don't chase)" : "ENTER " + dirG) + (atB != "" ? " ★" : "") + (wayOn ? " · ⚠ " + wayN : "") : setupOk and lateG ? "WAIT · 4H closes in " + str.tostring(math.ceil(minsLeft)) + "m · no new entries" : unconf ? "WAIT · NOT CONFIRMED · " + confTF + " closes in " + confCd : g3 and not g5 ? "WAIT · no level " + str.tostring(minR, "0.0") + "R away · retest " + f_px(open) : g3 and entryMode == "Retest" and not g4 ? "WAIT · for the retest of " + f_px(open) : "WAIT · do not enter")
+    color gateCol = enter ? (Dg == 1 ? bullCol : bearCol) : unconf or (g3 and not g5) or (setupOk and lateG) ? #ffb300 : dashTxt
+    color gateBg = enter ? color.new(Dg == 1 ? bullCol : bearCol, 55) : unconf ? color.new(#ffb300, 70) : dashBg
+    string chkTxt = (g1 ? "✓" : "·") + " 4H   " + (g3 ? "✓" : unconf ? "…" : "·") + " " + confTF + " close   " + (entryMode == "Retest" ? (g4 ? "✓" : "·") + " retest   " : "") + (g5 ? "✓" : "·") + " room" + (lateMin > 0 ? (lateG ? "   · time" : "   ✓ time") : "") + (atB != "" ? "   ★ " + atB : "")
+    varip bool g3Last = false
+    varip bool g4Last = false
+    varip bool enLast = false
+    varip string wayLast = ""
+    if closeAlerts and barstate.isrealtime
+        if g3 and not g3Last
+            alert(syminfo.ticker + " " + tfTxt + " " + dirG + ": " + confTF + " CLOSE CONFIRMED beyond the open " + f_px(open), alert.freq_once_per_bar)
+        if g3Last and not g3 and bSide != Dg
+            alert(syminfo.ticker + " " + tfTxt + ": RECLAIM LOST, back through the open " + f_px(open), alert.freq_once_per_bar)
+        if g4 and not g4Last
+            alert(syminfo.ticker + " " + tfTxt + " " + dirG + ": RETEST HELD at the open " + f_px(open), alert.freq_once_per_bar)
+        if wayLast != "" and wayN != wayLast and Dg != 0
+            alert(syminfo.ticker + " " + dirG + ": price moved beyond " + wayLast + " (no longer in the way) · price " + f_px(close), alert.freq_once_per_bar)
+        if enter and not enLast
+            alert(syminfo.ticker + " ENTER " + dirG + " · " + riskTxt + " · price " + f_px(close), alert.freq_once_per_bar)
+    varip float aLast = na
+    if aPlusAl and barstate.isrealtime and aPlus and (na(aLast) or aLast != nz(t4) + Dg)
+        alert(syminfo.ticker + " A+ " + dirG + " · " + tfTxt + " retest of " + aLvN + " · 3m/5m closed " + (Dg == 1 ? "above" : "below") + " the 4H open " + f_px(O4) + " · " + (chase ? "LIMIT " + f_px(open) + " (don't chase) · " : "") + riskTxt + " · price " + f_px(close), alert.freq_once_per_bar)
+        aLast := nz(t4) + Dg
+    g3Last := g3
+    g4Last := g4
+    enLast := enter
+    wayLast := wayN
+    // ---- LIQUIDITY GRAB vs DIRECTION CHANGE at the 4H open (v3.8, Mac 11/26)
+    //   original side M = the highest timeframe that has closed inside this 4H (1H, else 30m, else 15m)
+    //   POKE      price is through the 4H open against M, no confirmation-candle close beyond yet
+    //   GRAB      a 5m (3m) candle of this 4H wicked through the open against M and closed back on M's side (last hour)
+    //   TESTING   the confirmation candle closed beyond (one close fools people: not a reversal yet)
+    //   SHIFTING  the 15m closed beyond while the 30m is still on M's side
+    //   CHANGED   the 30m closed beyond (only when the 1H is the original side)
+    int M = s60 == 1 or s60 == -1 ? s60 : s30 == 1 or s30 == -1 ? s30 : s15 == 1 or s15 == -1 ? s15 : 0
+    int ankTf = s60 == 1 or s60 == -1 ? 60 : s30 == 1 or s30 == -1 ? 30 : s15 == 1 or s15 == -1 ? 15 : 0
+    int sC = confTF == "3m" ? s3 : s5
+    float grabP = na
+    int nA = array.size(a4c)
+    int nLook = confTF == "3m" ? 20 : 12
+    if M != 0 and nA > 0
+        for i = math.max(0, nA - nLook) to nA - 1
+            float hh = array.get(a4h, i)
+            float ll = array.get(a4l, i)
+            float cc = array.get(a4c, i)
+            if (M == -1 and hh > O4 + tolO and cc < O4) or (M == 1 and ll < O4 - tolO and cc > O4)
+                grabP := M == -1 ? hh : ll
+    bool livePoke = M != 0 and ((M == -1 and close > O4 + tolO) or (M == 1 and close < O4 - tolO))
+    int gs = 0
+    if M != 0
+        if ankTf == 60 and s30 == -M
+            gs := 5
+        else if ankTf >= 30 and s15 == -M
+            gs := 4
+        else if sC == -M
+            gs := 3
+        else if livePoke
+            gs := 1
+        else if not na(grabP)
+            gs := 2
+    string aM = M == 1 ? "▲" : "▼"
+    string aX = M == 1 ? "▼" : "▲"
+    string gsTxt = M == 0 ? "— no 15m close in this 4H yet" : gs == 5 ? "DIRECTION CHANGED " + aX + " · 30m closed beyond" : gs == 4 ? "SHIFTING " + aX + " · 15m beyond · 30m still " + aM : gs == 3 ? "TESTING · " + confTF + " closed beyond · not a reversal" : gs == 1 ? "POKE · no " + confTF + " close beyond yet" : gs == 2 ? "LIQUIDITY GRAB ✓ " + f_px(grabP) + " · " + aM + " intact" : "HOLDING " + aM + " · " + str.tostring(ankTf) + (ankTf == 60 ? "" : "m") + " side"
+    gsTxt := str.replace(gsTxt, "60 side", "1H side")
+    color colM = M == 1 ? bullCol : bearCol
+    color colX = M == 1 ? bearCol : bullCol
+    color gsFg = gs == 0 ? (M == 0 ? dashTxt : colM) : gs == 2 ? color.black : color.white
+    color gsBg = gs == 5 ? color.new(colX, 25) : gs == 4 ? color.new(#ff6d00, 30) : gs == 3 or gs == 1 ? color.new(#ffb300, 55) : gs == 2 ? color.new(#ffb300, 15) : dashBg
+    if gs == 2 and showLevels
+        array.push(lbs, label.new(bar_index, grabP, "GRAB", style = M == -1 ? label.style_label_down : label.style_label_up, color = color.new(#ffb300, 10), textcolor = color.black, size = size.tiny, force_overlay = true))
+    varip int gsLast = -1
+    if closeAlerts and barstate.isrealtime and gs != gsLast and gs >= 2
+        alert(syminfo.ticker + " 4H open " + f_px(O4) + ": " + gsTxt + " · price " + f_px(close), alert.freq_once_per_bar)
+    gsLast := gs
+    // highlight the level in the way on the chart
+    if wayOn
+        array.push(lns, line.new(levelLookbackTime, wayP, math.max(levelLookbackTime + 1, nz(time_close, time)), wayP, xloc = xloc.bar_time, color = color.new(wayCol, 0), width = 3, extend = extLeft ? extend.both : extend.right, force_overlay = true))
+        array.push(lbs, label.new(levelLabelTime, wayP, "⚠ IN THE WAY · " + wayN + " " + f_px(wayP), xloc = xloc.bar_time, style = label.style_label_lower_left, color = color.new(wayCol, 10), textcolor = color.black, size = lblSz, force_overlay = true))
+    color upBg = color.new(bullCol, 72)
+    color dnBg = color.new(bearCol, 72)
+    // far end of the expansion zone (v3.15): the P4H side when it lies beyond the open, else the nearest level beyond the open
+    float zFarPx = zTgt
+    string zFarNm = zTgtOk ? (zDir == 1 ? "P4H HIGH" : "P4H LOW") : ""
+    if na(zFarPx) and zDir != 0 and not na(zOpen)
+        [zFn, zFp] = f_tgtLv(lvN, lvP, zOpen, zDir)
+        zFarPx := zFp
+        zFarNm := zFn
+
+    if showDash
+        table.cell(dash, 0, 0, (enter ? "ENTER " + dirG : tfAl != 0 ? (tfAl == 1 ? "TF ALIGNED ▲" : "TF ALIGNED ▼") : "4H LIVE MODEL") + " · v3.15" + (mobile ? " · " + (closedNow ? "—" : f_cd(tCl - timenow)) : ""), text_color = dashTxt, text_halign = text.align_center, text_size = f_size(eSize), bgcolor = enter ? color.new(Dg == 1 ? bullCol : bearCol, 25) : tfAl != 0 ? color.new(tfAl == 1 ? bullCol : bearCol, 45) : #222a38)
+        table.merge_cells(dash, 0, 0, 1, 0)
+        string modelTxt = drive4 ? (drv4Dir == 1 ? "BULLISH DRIVE" : "BEARISH DRIVE") : side4 == 1 ? "BULLISH" : side4 == -1 ? "BEARISH" : "—"
+        color modelCol = drive4 ? (drv4Dir == 1 ? bullCol : bearCol) : side4 == 1 ? bullCol : side4 == -1 ? bearCol : dashTxt
+        color eng4Col = eng4Dir == 1 ? bullCol : eng4Dir == -1 ? bearCol : dashTxt
+        color engCol = engDir == 1 ? bullCol : engDir == -1 ? bearCol : dashTxt
+        float tol = syminfo.mintick / 2
+        string loc = na(kC) or na(kO) ? "—" : kC > kO + tol ? "ABOVE OPEN" : kC < kO - tol ? "BELOW OPEN" : "AT OPEN"
+        string extTxt = side4 == 1 ? "LOW " + f_px(ext4) : side4 == -1 ? "HIGH " + f_px(ext4) : "—"
+        string tgtTxt = side4 == 1 ? "P4H HIGH " + f_px(p4H) : side4 == -1 ? "P4H LOW " + f_px(p4L) : "—"
+        string rngTxt = f_px(kH - kL) + " / " + f_px(p4O)
+        string cdTxt = closedNow ? "—" : f_cd(tCl - timenow)
+        // previous 4H candle's direction and whether the current 4H model runs with it or against it
+        string p4Txt = na(p4O) ? "—" : p4Dir == 1 ? "BULLISH" : p4Dir == -1 ? "BEARISH" : "DOJI"
+        color p4Col = p4Dir == 1 ? bullCol : p4Dir == -1 ? bearCol : dashTxt
+        string alTxt = side4 == 0 or p4Dir == 0 ? "—" : side4 == p4Dir ? "WITH P4H" : "COUNTER P4H"
+        color alCol = side4 == 0 or p4Dir == 0 ? dashTxt : side4 == p4Dir ? modelCol : #ffb300
+        // v3.5 (Mac 11/25): ONE compact dashboard on desktop and phone
+        // 7 rows sized for a phone: what you need at a glance
+        var shortNames = array.from("OPEN", "EXTREME", "RECLAIM", "EXPAND")
+        string n4M = stage == 4 ? (now4 == 1 ? " ▶" : now4 == 3 ? " RT" : " CONS") : stage == 3 ? (now4 == 3 ? " RT" : "") : ""
+        string nBM = bStage == 4 ? (bNow == 1 ? " ▶" : bNow == 3 ? " RT" : " CONS") : bStage == 3 ? (bNow == 3 ? " RT" : "") : ""
+        string s4 = drive4 ? (drv4Dir == 1 ? "DRIVE ▲" : "DRIVE ▼") : (side4 == 1 ? "BULL " : side4 == -1 ? "BEAR " : "— ") + str.tostring(stage) + "/4 " + array.get(shortNames, stage - 1) + n4M
+        string sB = bDrive ? (bDrvDir == 1 ? "DRIVE ▲" : "DRIVE ▼") : (bSide == 1 ? "BULL " : bSide == -1 ? "BEAR " : "— ") + str.tostring(bStage) + "/4 " + array.get(shortNames, bStage - 1) + nBM
+
+        color planShade = #17202b
+        color phaseShade = #232d40
+        color tfShade = #151e29
+        color warnShade = #45351e
+        color warnText = #ffd487
+        bool chop = not na(bias15) and math.abs(bias15) < 0.10
+        bool liveBase = showBase and confirmedBase
+        float baseMid = (baseHigh + baseLow) / 2
+        [baseLevelName, baseLevelPrice] = f_watchLv(drawnN, drawnP, baseMid)
+        bool atBaseLevel = baseLevelName != "" and math.abs(baseLevelPrice - baseMid) <= tolB
+        bool atFourLow = nPeriod == t4 and math.abs(baseLow - nLow) <= tolB and math.abs(baseMid - nLow) <= baseHigh - baseLow + tolB
+        bool atFourHigh = nPeriod == t4 and math.abs(baseHigh - nHigh) <= tolB and math.abs(baseMid - nHigh) <= baseHigh - baseLow + tolB
+        string baseLocation = atBaseLevel ? "at " + baseLevelName : atFourLow and not atFourHigh ? "at C4H LOW" : atFourHigh and not atFourLow ? "at C4H HIGH" : "mid-range"
+        float baseLocationPrice = atBaseLevel ? baseLevelPrice : atFourLow and not atFourHigh ? nLow : atFourHigh and not atFourLow ? nHigh : na
+        bool lowTrap = liveBase and approach < 0 and (atBaseLevel ? baseClose >= baseLevelPrice : atFourLow and not atFourHigh)
+        bool highTrap = liveBase and approach > 0 and (atBaseLevel ? baseClose <= baseLevelPrice : atFourHigh and not atFourLow)
+        string stateText = liveBase ? "BASING · " + baseLocation + (lowTrap ? " · don't sell lows" : highTrap ? " · don't buy highs" : "") : "TRENDING"
+        string baseRelation = na(baseLocationPrice) ? "mid-range" : baseLocation == "at C4H LOW" or baseLocation == "at C4H HIGH" ? baseLocation : (baseClose < baseLocationPrice ? "under " : baseClose > baseLocationPrice ? "above " : "at ") + baseLevelName
+        string nowText = "OPEN · waiting for the extreme"
+        color nowColor = dashTxt
+        if nPeriod == t4 and nDir != 0
+            string extremeName = nDir == 1 ? "LOW " : "HIGH "
+            string extremePrice = f_px(nDir == 1 ? nLow : nHigh)
+            string directionMark = nDir == 1 ? " ▲" : " ▼"
+            string targetName = nDir == 1 ? "P4H HIGH " + f_px(p4H) : "P4H LOW " + f_px(p4L)
+            bool targetReached = zTgtRaw
+            bool confirmedDrive = zDrive
+            nowColor := nLost or (nStage == 6 and liveBase) ? warnText : confirmedDrive ? (nDir == 1 ? bearCol : bullCol) : nStage >= 3 ? (nDir == 1 ? bullCol : bearCol) : dashTxt
+            if nLost
+                nowText := "RECLAIM LOST · back through the open"
+            else if confirmedDrive
+                nowText := "DRIVE" + (nDir == 1 ? " ▼" : " ▲") + " · ran through " + (nDir == 1 ? "P4H LOW" : "P4H HIGH") + "\nno reclaim — not a setup"
+            else if nStage == 1
+                nowText := "CREATING THE EXTREME\n" + extremeName + "forming " + extremePrice
+            else if nStage == 2
+                nowText := "EXTREME SET · " + extremeName + extremePrice + "\nwaiting for the reclaim of " + f_px(nOpen)
+            else if nStage == 5
+                nowText := "RECLAIMED ✓ · RETEST at the open"
+            else if nStage == 6
+                nowText := liveBase ? "CHOPPING · reclaimed but no new prices\nbasing " + baseRelation : "RECLAIMED ✓ · no new prices"
+            else if nStage == 4
+                nowText := "EXPANDING" + directionMark + " · body building\n" + (targetReached ? "target reached " : "next target ") + targetName
+            else
+                nowText := "RECLAIMED ✓ · holding " + (nDir == 1 ? "above" : "below") + " the open"
+        if closedNow and not na(nPeriod) and nPeriod == t4
+            nowText := "CLOSED · " + nowText
+
+        string patternText = f_patternText("15m", p15, a15) + " · " + f_patternText("30m", p30, a30) + "\n" + f_patternText("1H", p60, a60) + " · " + f_patternText("4H", p240, a240)
+        string biasText = mobile ? (chSec == 900 ? f_biasText("15m", bias15) : f_biasText(tfTxt, chartBias) + "\n" + f_biasText("15m", bias15)) : f_biasText("15m", bias15) + "\n" + f_biasText("1H", bias60) + " · " + f_biasText("4H", bias240)
+        string chartStage = sB
+        color chartStageColor = bDrive ? (bDrvDir == 1 ? bullCol : bearCol) : bSide == 1 ? bullCol : bSide == -1 ? bearCol : dashTxt
+        [wN, wP] = f_watchLv(lvN, lvP, close)
+        string watchTxt = wN == "" ? "—" : (atB == wN ? "★ " : "") + wN + " " + f_px(wP) + " · " + str.tostring(math.abs(wP - close), format.mintick) + (wP > close ? " ▲" : wP < close ? " ▼" : " AT")
+        f_rowBg(1, "ENTRY", gateTxt, gateCol, gateBg == dashBg ? planShade : gateBg)
+        if showFourNow
+            f_rowBg(2, "4H NOW", nowText, nowColor, phaseShade)
+        // ---- ZONES & PATIENCE rows (v3.15): ZONE (with the patience line), PHASE CLOCK, TIME. They read the shared state block.
+        int rb = patienceOn ? (mobile ? 2 : 3) : 0
+        if patienceOn
+            float zMinIn = (timenow - nz(t4, time)) / 60000.0
+            string zMinTxt = str.tostring(math.floor(zMinIn))
+            bool zAtOpen = not na(zOpen) and math.abs(close - zOpen) <= rtZoneP
+            bool zThrough = zDir != 0 and not na(zOpen) and not zAtOpen and ((zPh == 2 or zPh == 3) ? (zDir == 1 ? close > zOpen : close < zOpen) : zPh == 4 ? (zDir == 1 ? close < zOpen : close > zOpen) : false)
+            string zNoTgt = zPh >= 2 and zPh <= 4 and na(zFarPx) ? (mobile ? " · no target" : " · no target level ahead") : ""
+            string zExWord = zDir == 1 ? "low" : "high"
+            string zLine1 = "—"
+            string zLine2 = ""
+            color zCol = dashTxt
+            color zBg = phaseShade
+            if zPh == 7
+                zLine1 := mobile ? "RECLAIM LOST · side gone" : "RECLAIM LOST · your side is gone"
+                zLine2 := "Side's gone. Patience resets with the next candle."
+                zCol := warnText
+                zBg := warnShade
+            else if zPh == 8
+                zLine1 := mobile ? "DRIVE" + (zDir == 1 ? " ▼" : " ▲") + " · not your trade" : "DRIVE" + (zDir == 1 ? " ▼" : " ▲") + " · ran through " + (zDir == 1 ? "P4H LOW" : "P4H HIGH") + ", no reclaim — not your trade"
+                zCol := zDir == 1 ? bearCol : bullCol
+            else if zPh == 6
+                zLine1 := mobile ? "MOVE DONE · stand aside" : "MOVE DONE · target tagged — stand aside"
+                zLine2 := "The move paid already. Don't chase the leftovers."
+            else if zPh == 1 or zAtOpen
+                zLine1 := mobile ? "AT THE OPEN · decision line" : "AT THE OPEN · the decision line"
+            else if zThrough
+                zLine1 := mobile ? "THROUGH THE OPEN · wait " + confTF + " close" : "PRICE THROUGH THE OPEN · waiting for the " + confTF + " close"
+                zLine2 := zPh == 2 ? "Every " + (zDir == 1 ? "dip is the candle making its low" : "pop is the candle making its high") + ". Your trade is the expansion, after the reclaim." : zPh == 3 ? "Nothing to do. The reclaim is the trade." : ""
+                zCol := warnText
+                zBg := warnShade
+            else if zPh == 2
+                zLine1 := mobile ? "NO-INTEREST ZONE · extreme forming" + zNoTgt : "IN THE NO-INTEREST ZONE · extreme still forming — not your trade" + zNoTgt
+                zLine2 := "Every " + (zDir == 1 ? "dip is the candle making its low" : "pop is the candle making its high") + ". Your trade is the expansion, after the reclaim."
+                zCol := warnText
+                zBg := warnShade
+            else if zPh == 3
+                zLine1 := mobile ? "NO-INTEREST ZONE · wait for reclaim" + zNoTgt : "IN THE NO-INTEREST ZONE · extreme set, waiting on the reclaim" + zNoTgt
+                zLine2 := "Nothing to do. The reclaim is the trade."
+                zCol := warnText
+                zBg := warnShade
+            else if zPh == 5
+                zLine1 := mobile ? "NEAR THE TARGET" : "NEAR THE TARGET · move nearly done"
+                zCol := zDir == 1 ? bullCol : bearCol
+            else if zPh == 4
+                zLine1 := mobile ? "EXPANSION ZONE · your area" + zNoTgt : "IN THE EXPANSION ZONE · your area — trade your plan" + zNoTgt
+                zLine2 := "Your zone is live. Work the plan — levels and targets."
+                zCol := zDir == 1 ? bullCol : bearCol
+            string zClock = "—"
+            if zPh == 1
+                zClock := "NO EXTREME YET · " + zMinTxt + " MIN IN"
+            else if zPh == 2
+                zClock := "EXTREME STILL FORMING · " + zMinTxt + " MIN IN · new " + zExWord + "s still coming"
+            else if zPh == 3
+                string zAgo = na(zExtT) ? "—" : str.tostring(math.max(0, math.floor((timenow - zExtT) / 60000.0)))
+                zClock := "EXTREME SET " + zAgo + " MIN AGO · no new " + zExWord + " since\nreclaim line " + f_px(zOpen) + " · price " + str.tostring(math.abs(close - zOpen), format.mintick) + " pts away"
+            string zTime = "MID-CANDLE · 4H closes in " + f_hm(minsLeft)
+            color zTimeBg = phaseShade
+            if closedNow
+                zTime := "4H CLOSED"
+            else if openWinMin > 0 and zMinIn < openWinMin
+                zTime := mobile ? "JUST OPENED · " + zMinTxt + " MIN IN" : "JUST OPENED · " + zMinTxt + " MIN IN — expect funky action near the open"
+                zTimeBg := color.new(#7c4dff, 65)
+            else if closeWinMin > 0 and minsLeft <= closeWinMin
+                zTime := mobile ? "CLOSING WINDOW · " + str.tostring(math.ceil(minsLeft)) + " MIN" : "CLOSING WINDOW · 4H closes in " + str.tostring(math.ceil(minsLeft)) + " MIN — expect funky action near the close"
+                zTimeBg := color.new(#ce93d8, 65)
+            else if mobile
+                zTime := "MID · closes in " + f_hm(minsLeft)
+            f_rowBg(3, "ZONE", zLine1 + (zLine2 != "" and not mobile ? "\n" + zLine2 : ""), zCol, zBg)
+            if not mobile
+                f_rowBg(4, "PHASE CLOCK", zClock, dashTxt, phaseShade)
+            f_rowBg(mobile ? 4 : 5, "TIME", zTime, dashTxt, zTimeBg)
+        f_rowBg(3 + rb, "MODEL", modelTxt, modelCol, phaseShade)
+        if showBias
+            f_rowBg(4 + rb, "BIAS", biasText + (chop ? "\n— CHOP, STAND ASIDE" : ""), chop ? warnText : dashTxt, chop ? warnShade : phaseShade)
+        f_rowBg(5 + rb, "CHECK", chkTxt, unconf ? warnText : dashTxt, planShade)
+        f_rowBg(6 + rb, "IN THE WAY", Dg == 0 ? "—" : wayOn ? "⚠ " + wayN + " " + f_px(wayP) + " · " + str.tostring(math.abs(wayP - close), format.mintick) + " pts" : "clear to the target", wayOn ? warnText : dashTxt, wayOn ? warnShade : planShade)
+        f_rowBg(7 + rb, "WATCH", watchTxt, dashTxt, planShade)
+        f_rowBg(8 + rb, "4H", s4, lost4 ? warnText : modelCol, phaseShade)
+        f_rowBg(9 + rb, tfTxt, chartStage, chartStageColor, phaseShade)
+        if showBase
+            f_rowBg(10 + rb, "STATE", stateText, lowTrap or highTrap ? warnText : dashTxt, lowTrap or highTrap ? warnShade : phaseShade)
+        if showPatterns
+            f_rowBg(11 + rb, "3-CANDLE", patternText, dashTxt, tfShade)
+        if mobile
+            string tfM = f_tsM("3", s3, sLive) + " " + f_tsM("5", s5, sLive) + " " + f_tsM("15", s15, sLive) + " " + f_tsM("30", s30, sLive) + " " + f_tsM("1H", s60, sLive)
+            f_rowBg(12 + rb, "TF", tfM, tfAl == 1 ? bullCol : tfAl == -1 ? bearCol : dashTxt, tfShade)
+            f_rowBg(13 + rb, "GRAB", gsTxt, gs == 5 ? colX : gs == 0 ? dashTxt : warnText, gs == 0 or gs == 5 ? tfShade : warnShade)
+        else
+            f_tfRow(12 + rb, "3m", s3, k3c, k3t, O4, bullCol, bearCol, upBg, dnBg)
+            f_tfRow(13 + rb, "5m", s5, k5c, k5t, O4, bullCol, bearCol, upBg, dnBg)
+            f_tfRow(14 + rb, "15m", s15, k15c, k15t, O4, bullCol, bearCol, upBg, dnBg)
+            f_tfRow(15 + rb, "30m", s30, k30c, k30t, O4, bullCol, bearCol, upBg, dnBg)
+            f_tfRow(16 + rb, "1H", s60, k60c, k60t, O4, bullCol, bearCol, upBg, dnBg)
+            f_rowBg(17 + rb, "TF ALIGN", tfAlTxt, tfAl == 1 ? bullCol : tfAl == -1 ? bearCol : dashTxt, tfShade)
+            f_rowBg(18 + rb, "GRAB / SHIFT", gsTxt, gs == 5 ? colX : gs == 0 ? dashTxt : warnText, gs == 0 or gs == 5 ? tfShade : warnShade)
+            f_rowBg(19 + rb, "4H CLOSE", cdTxt, dashTxt, phaseShade)
+
+    // ---- ZONES (v3.15): the persistent boxes and labels for the CURRENT 4H candle. Phase and prices come from the shared state block.
+    int zL = nz(t4, time)
+    int zR = int(tCl)
+    color zAmber = #ffb300
+    color zDirCol = zDir == 1 ? bullCol : bearCol
+    bool zHave = zonesOn and zCur and zDir != 0 and not na(zOpen)
+    bool zAfter = zPh >= 4 and zPh <= 6
+    float zExtremePx = zDir == 1 ? zLow : zHigh
+    // NO-INTEREST ZONE: the open to the confirmed extreme; it grows while the extreme extends and fades once the reclaim is in
+    bool zNoShow = zHave and not na(zExtremePx)
+    float zNoTop = zDir == 1 ? zOpen : zHigh
+    float zNoBot = zDir == 1 ? zLow : zOpen
+    zxNo := f_zbox(zxNo, zNoShow, zL, zNoTop, zR, zNoBot, color.new(zAmber, zAfter ? 90 : 82), color.new(zAmber, 60), line.style_solid)
+    // EXPANSION ZONE: the open toward the target. Outline only before the reclaim, filled after it, gray once the target is tagged, dashed red when the reclaim is lost.
+    bool zExShow = zHave and not na(zFarPx) and zPh >= 2 and zPh <= 7
+    float zExTop = zDir == 1 ? zFarPx : zOpen
+    float zExBot = zDir == 1 ? zOpen : zFarPx
+    color zExBg = zPh == 6 ? color.new(#9e9e9e, 84) : zPh == 4 or zPh == 5 ? color.new(zDirCol, 84) : color.new(zDirCol, 100)
+    color zExBd = zPh == 6 ? color.new(#9e9e9e, 40) : zPh == 7 ? color.new(lostCol, 40) : color.new(zDirCol, zAfter ? 45 : 35)
+    zxEx := f_zbox(zxEx, zExShow, zL, zExTop, zR, zExBot, zExBg, zExBd, zAfter ? line.style_solid : line.style_dashed)
+    // TARGET ZONE: the last stretch before the target, shown only while price is near it
+    bool zTgShow = zonesOn and zPh == 5 and zTgtOk
+    float zTgSpan = zTgtOk ? math.abs(zTgt - zOpen) * nearTgtPct / 100.0 : na
+    float zTgTop = zDir == 1 ? zTgt : zTgt + zTgSpan
+    float zTgBot = zDir == 1 ? zTgt - zTgSpan : zTgt
+    zxTg := f_zbox(zxTg, zTgShow, zL, zTgTop, zR, zTgBot, color.new(zDirCol, 62), color.new(zDirCol, 30), line.style_solid)
+    // AT THE OPEN: before any extreme exists, only a thin marker band at the open
+    bool zOpShow = zonesOn and zPh == 1 and not na(zOpen)
+    float zOpHalf = math.max(syminfo.mintick * 2, nz(baseAtr) * 0.06)
+    zxOp := f_zbox(zxOp, zOpShow, zL, zOpen + zOpHalf, zR, zOpen - zOpHalf, color.new(#6b86a8, 70), color.new(#6b86a8, 40), line.style_solid)
+    // labels, once each, kept just inside the left edge of the view
+    bool zLbOn = zonesOn and zoneLabels
+    int zLblX = math.max(zL, levelLabelTime) + 2 * timeframe.in_seconds() * 1000
+    string zExTxt = zPh == 6 ? "MOVE DONE" : zPh == 7 ? "RECLAIM LOST" : zAfter ? "YOUR AREA — EXPANSION ZONE" + (zFarNm == "" ? "" : " → " + zFarNm) : "YOUR TRADE — AFTER THE RECLAIM"
+    color zExTc = zPh == 6 ? #9e9e9e : zPh == 7 ? lostCol : zDirCol
+    zlNo := f_zlabel(zlNo, zLbOn and zNoShow, zLblX, (zNoTop + zNoBot) / 2, "NO INTEREST — EXTREME ZONE", zAmber)
+    zlEx := f_zlabel(zlEx, zLbOn and zExShow, zLblX, (zExTop + zExBot) / 2, zExTxt, zExTc)
+    zlOp := f_zlabel(zlOp, zLbOn and zOpShow, zLblX, zOpen, "AT THE OPEN — NO EXTREME YET", #6b86a8)
