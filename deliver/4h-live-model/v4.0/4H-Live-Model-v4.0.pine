@@ -56,8 +56,9 @@ dashTxt   = input.color(color.white, "Text", group = grpDb)
 
 grpMb = "Mobile / labels"
 mobile    = input.bool(false, "MOBILE MODE (iPhone): compact dashboard, bigger text, tighter drawings", group = grpMb)
-mobPosS   = input.string("Top Right", "Mobile dashboard position", options = ["Top Right", "Top Left", "Bottom Left", "Bottom Right", "Middle Right"], group = grpMb)
-mobSizeS  = input.string("Normal", "Mobile text size", options = ["Small", "Normal", "Large"], group = grpMb)
+mobPosS   = input.string("Bottom Right", "Mobile dashboard position", options = ["Top Right", "Top Left", "Bottom Left", "Bottom Right", "Middle Right"], group = grpMb)
+mobSizeS  = input.string("Tiny", "Mobile text size", options = ["Tiny", "Small", "Normal", "Large"], group = grpMb)
+mobFull   = input.bool(false, "Mobile: full dashboard (CHECK, the five timeframe rows and the chart-candle row)", group = grpMb)
 lvlLblS   = input.string("Right", "Level line labels", options = ["Right", "Left"], group = grpMb)
 pathLblS  = input.string("Right", "Path labels", options = ["Right", "Left"], group = grpMb)
 
@@ -530,12 +531,12 @@ if barstate.isconfirmed and inSess
 
 // ================= v4.0: 4H PHASES FROM CLOSED 5m CANDLES (background, extreme zone, targets, 4H NOW row) =================
 grpRc = "v4.0 Reclaim phases"
-rcBgOn   = input.bool(true, "Background color by 4H phase: OPEN · EXTREME · RECLAIM · EXPANSION", group = grpRc)
+rcBgOn   = input.bool(true, "Background color only while your side is live: light = RECLAIM, full = EXPANSION / RETEST", group = grpRc)
 rcBgTr   = input.int(86, "Background transparency (higher = fainter)", minval = 60, maxval = 97, group = grpRc)
 rcZoneOn = input.bool(true, "Draw the 4H extreme zone", group = grpRc)
 rcTgtOn  = input.bool(true, "Draw T1 / T2 targets on the reclaim side", group = grpRc)
 rcRtPts  = input.float(5.0, "Retest zone around the 4H open (points)", minval = 0, step = 0.25, group = grpRc)
-rcZonePct = input.float(35, "Extreme zone: the part of the extreme leg nearest the extreme (%)", minval = 5, maxval = 100, step = 5, group = grpRc)
+rcZonePct = input.float(35, "NO TRADE reads 'back in the extreme zone' when price is in this part of the extreme leg nearest the extreme (%)", minval = 5, maxval = 100, step = 5, group = grpRc)
 rcMinLeg = input.float(2.0, "Minimum extreme leg before a reclaim counts (points)", minval = 0, step = 0.25, group = grpRc)
 rcEngTk  = input.int(4, "Engulf: the 4H open may sit this many ticks past the previous body edge", minval = 0, maxval = 40, group = grpRc)
 rcAlert  = input.bool(true, "Alert on every 4H phase change (Any alert() function call)", group = grpRc)
@@ -737,9 +738,9 @@ if not na(t4) and t4 != nz(rTS, -1)
     rEng := 0
     rTS := t4
     rZE := na
-// background: OPEN slate, EXTREME orange, RECLAIM blue, EXPANSION (and its retests) green / red; no color when there is no trade
-color rcCol = rPh == 1 ? #607d8b : rPh == 2 ? #ff9800 : rPh == 3 ? #2962ff : rPh == 4 or rPh == 5 ? (rDir == 1 ? bullCol : bearCol) : na
-bgcolor(rcBgOn and not na(rcCol) ? color.new(rcCol, rcBgTr) : na, title = "4H phase background")
+// background: only while the reclaim side is live (RECLAIM light, EXPANSION and its retests full), in the trade color; nothing otherwise
+color rcCol = rPh >= 3 and rPh <= 5 and rEng != -rDir ? (rDir == 1 ? bullCol : bearCol) : na
+bgcolor(rcBgOn and not na(rcCol) ? color.new(rcCol, rPh == 3 ? math.min(rcBgTr + 6, 97) : rcBgTr) : na, title = "4H phase background")
 
 // ================= DRAWING =================
 var bxs = array.new<box>()
@@ -1110,9 +1111,9 @@ if barstate.islast
         if not na(rT2p)
             array.push(lns, line.new(tx1, rT2p, tx2, rT2p, color = color.new(rDir == 1 ? bullCol : bearCol, 40), width = 1, style = line.style_dashed))
             array.push(lbs, label.new(tx2, rT2p, "T2 " + rT2n + " " + f_px(rT2p), style = label.style_label_left, color = color.new(rDir == 1 ? bullCol : bearCol, 40), textcolor = color.white, size = lblSz))
-    if rcZoneOn and rDir != 0 and not na(rZE) and not na(rExt)
+    if rcZoneOn and rDir != 0 and not na(rO) and not na(rExt)
         int zx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
-        array.push(bxs, box.new(zx1, math.max(rExt, rZE), bar_index + rightOff, math.min(rExt, rZE), border_color = color.new(#ff9800, 40), border_width = 1, bgcolor = color.new(#ff9800, rPh == 6 and rZ == 1 ? 70 : 88), text = "4H EXTREME ZONE", text_color = #ff9800, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
+        array.push(bxs, box.new(zx1, math.max(rExt, rO), bar_index + rightOff, math.min(rExt, rO), border_color = color.new(#ff9800, 40), border_width = 1, bgcolor = color.new(#ff9800, rPh == 6 and rZ == 1 ? 70 : 88), text = "4H EXTREME ZONE", text_color = #ff9800, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
     varip int rLastPh = -1
     if rcAlert and barstate.isrealtime and rLastPh != -1 and rPh != rLastPh
         alert(syminfo.ticker + " 4H " + rNowTxt + " · price " + f_px(close), alert.freq_all)
@@ -1268,20 +1269,37 @@ if barstate.islast
             string nBM = bStage == 4 ? (bNow == 1 ? " ▶" : bNow == 3 ? " RT" : " CONS") : bStage == 3 ? (bNow == 3 ? " RT" : "") : ""
             string s4 = drive4 ? (drv4Dir == 1 ? "DRIVE ▲" : "DRIVE ▼") : (side4 == 1 ? "BULL " : side4 == -1 ? "BEAR " : "— ") + str.tostring(stage) + "/4 " + array.get(shortNames, stage - 1) + n4M
             string sB = bDrive ? (bDrvDir == 1 ? "DRIVE ▲" : "DRIVE ▼") : (bSide == 1 ? "BULL " : bSide == -1 ? "BEAR " : "— ") + str.tostring(bStage) + "/4 " + array.get(shortNames, bStage - 1) + nBM
-            f_rowBg(1, "ENTRY", gateTxt, gateCol, gateBg)
-            f_rowBg(2, "4H NOW", rNowM, rNowCol, rNowBg)
-            f_row(3, "TARGETS", rTgtTxt, rDir == 1 ? bullCol : rDir == -1 ? bearCol : dashTxt)
-            f_row(4, "CHECK", chkTxt, dashTxt)
-            f_tfRow(5, "3m", s3, k3c, k3t, O4, bullCol, bearCol, upBg, dnBg)
-            f_tfRow(6, "5m", s5, k5c, k5t, O4, bullCol, bearCol, upBg, dnBg)
-            f_tfRow(7, "15m", s15, k15c, k15t, O4, bullCol, bearCol, upBg, dnBg)
-            f_tfRow(8, "30m", s30, k30c, k30t, O4, bullCol, bearCol, upBg, dnBg)
-            f_tfRow(9, "1H", s60, k60c, k60t, O4, bullCol, bearCol, upBg, dnBg)
-            f_rowBg(10, "TF ALIGN", tfAlTxt, tfAl == 0 ? dashTxt : color.white, tfAl == 1 ? color.new(bullCol, 45) : tfAl == -1 ? color.new(bearCol, 45) : dashBg)
-            f_row(11, "4H", s4, lost4 ? lostCol : modelCol)
-            f_row(12, tfTxt, sB, bDrive ? (bDrvDir == 1 ? bullCol : bearCol) : bSide == 1 ? bullCol : bSide == -1 ? bearCol : dashTxt)
-            f_row(13, "RISK", riskM, enter ? gateCol : dashTxt)
-            f_row(14, "4H CLOSE", cdTxt, dashTxt)
+            // compact by default: what to do, the 4H case, targets, alignment summary, risk, time left
+            int mr = 1
+            f_rowBg(mr, "ENTRY", gateTxt, gateCol, gateBg)
+            mr += 1
+            f_rowBg(mr, "4H NOW", rNowM, rNowCol, rNowBg)
+            mr += 1
+            f_row(mr, "TARGETS", rTgtTxt, rDir == 1 ? bullCol : rDir == -1 ? bearCol : dashTxt)
+            mr += 1
+            if mobFull
+                f_row(mr, "CHECK", chkTxt, dashTxt)
+                mr += 1
+                f_tfRow(mr, "3m", s3, k3c, k3t, O4, bullCol, bearCol, upBg, dnBg)
+                mr += 1
+                f_tfRow(mr, "5m", s5, k5c, k5t, O4, bullCol, bearCol, upBg, dnBg)
+                mr += 1
+                f_tfRow(mr, "15m", s15, k15c, k15t, O4, bullCol, bearCol, upBg, dnBg)
+                mr += 1
+                f_tfRow(mr, "30m", s30, k30c, k30t, O4, bullCol, bearCol, upBg, dnBg)
+                mr += 1
+                f_tfRow(mr, "1H", s60, k60c, k60t, O4, bullCol, bearCol, upBg, dnBg)
+                mr += 1
+            f_rowBg(mr, "TF ALIGN", tfAlTxt, tfAl == 0 ? dashTxt : color.white, tfAl == 1 ? color.new(bullCol, 45) : tfAl == -1 ? color.new(bearCol, 45) : dashBg)
+            mr += 1
+            f_row(mr, "4H", s4, lost4 ? lostCol : modelCol)
+            mr += 1
+            if mobFull
+                f_row(mr, tfTxt, sB, bDrive ? (bDrvDir == 1 ? bullCol : bearCol) : bSide == 1 ? bullCol : bSide == -1 ? bearCol : dashTxt)
+                mr += 1
+            f_row(mr, "RISK", riskM, enter ? gateCol : dashTxt)
+            mr += 1
+            f_row(mr, "4H CLOSE", cdTxt, dashTxt)
         else
             f_rowBg(1, "ENTRY", gateTxt, gateCol, gateBg)
             f_rowBg(2, "4H NOW", rNowTxt, rNowCol, rNowBg)
