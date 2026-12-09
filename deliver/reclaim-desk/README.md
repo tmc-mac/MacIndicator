@@ -25,7 +25,7 @@ The dashboard also reads two more states:
 - **ENGULF ▲/▼**: the 4H body is engulfing the previous 4H body, a reversal of the last 4H. If it runs against your side, ACTION reads REVERSAL.
 
 ## On the chart
-- **4H OPEN · RECLAIM LINE**: a thick line. It is white until the reclaim, then green or red.
+- **4H OPEN · RECLAIM LINE**: a thick line in the chart text color until the reclaim, then green or red.
 - **EXTREME ZONE**: an orange box covering the part of the extreme leg nearest the extreme (35% by default).
 - **T1, T2, T3**: dashed lines in your trade color. They are the next three levels beyond price on the reclaim side.
 - **Your levels**: the nearest N are drawn, 6 on mobile and 10 on desktop:
