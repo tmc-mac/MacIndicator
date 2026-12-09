@@ -1,5 +1,6 @@
 //@version=5
 // 4H LIVE MODEL v4.0.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.0.7: RECLAIM ZONE (blue) and EXPANSION ZONE (red / green to T1) boxes; stronger background.
 // v4.0.6: T2 at least a third of a candle past T1, targets marked on the level's own label, '4H ends <15m' warning.
 // v4.0.5: stage names are back on the line-chart labels on mobile (no prices).
 // v4.0.4: the phone RISK row is now WATCH (nearest level, name, price, distance).
@@ -536,7 +537,7 @@ if barstate.isconfirmed and inSess
 // ================= v4.0: 4H PHASES FROM CLOSED 5m CANDLES (background, extreme zone, targets, 4H NOW row) =================
 grpRc = "v4.0 Reclaim phases"
 rcBgOn   = input.bool(true, "Background by 4H state: EXTREME orange · RECLAIM blue · EXPANSION green/red · CHOP gray", group = grpRc)
-rcBgTr   = input.int(86, "Background transparency (higher = fainter)", minval = 60, maxval = 97, group = grpRc)
+rcBgTr   = input.int(80, "Background transparency (higher = fainter)", minval = 60, maxval = 97, group = grpRc)
 rcZoneOn = input.bool(true, "Draw the 4H extreme zone", group = grpRc)
 rcTgtOn  = input.bool(true, "Draw T1 / T2 targets on the reclaim side", group = grpRc)
 rcRtPts  = input.float(5.0, "Retest zone around the 4H open (points)", minval = 0, step = 0.25, group = grpRc)
@@ -1162,6 +1163,13 @@ if barstate.islast
     if rcZoneOn and rDir != 0 and not na(rO) and not na(rExt)
         int zx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
         array.push(bxs, box.new(zx1, math.max(rExt, rO), bar_index + rightOff, math.min(rExt, rO), border_color = color.new(#ff9800, 40), border_width = 1, bgcolor = color.new(#ff9800, rPh == 6 and rZ == 1 ? 70 : 88), text = "4H EXTREME ZONE", text_color = #ff9800, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
+        // v4.0.7: the reclaim zone (blue, the 4H open to the reclaim candle's level) and the expansion zone
+        // (red / green, from the reclaim level to T1) so the price area itself shows where you are
+        if rPh >= 3 and rPh <= 5 and not na(rRcl) and not rEngAg
+            array.push(bxs, box.new(zx1, math.max(rO, rRcl), bar_index + rightOff, math.min(rO, rRcl), border_color = color.new(#2962ff, 40), border_width = 1, bgcolor = color.new(#2962ff, rcState == 2 ? 72 : 85), text = "RECLAIM ZONE", text_color = #5b8cff, text_size = size.small, text_halign = text.align_right, text_valign = rDir == 1 ? text.align_bottom : text.align_top))
+            if not na(rT1p)
+                color exC = rDir == 1 ? bullCol : bearCol
+                array.push(bxs, box.new(zx1, math.max(rRcl, rT1p), bar_index + rightOff, math.min(rRcl, rT1p), border_color = color.new(exC, 50), border_width = 1, bgcolor = color.new(exC, rcState == 3 ? 72 : 88), text = (rDir == 1 ? "EXPANSION ▲ → T1" : "EXPANSION ▼ → T1"), text_color = exC, text_size = size.small, text_halign = text.align_right, text_valign = rDir == 1 ? text.align_top : text.align_bottom))
     varip int rLastPh = -1
     if rcAlert and barstate.isrealtime and rLastPh != -1 and rPh != rLastPh
         alert(syminfo.ticker + " 4H " + rNowTxt + " · price " + f_px(close), alert.freq_all)
