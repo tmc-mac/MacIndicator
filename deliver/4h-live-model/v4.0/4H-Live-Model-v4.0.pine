@@ -1,5 +1,6 @@
 //@version=5
-// 4H LIVE MODEL v4.0 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0 adds: background color by 4H phase (OPEN / EXTREME / RECLAIM on a 5m close / EXPANSION),
+// 4H LIVE MODEL v4.0.2 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.0: v4.0 adds: background color by 4H phase (OPEN / EXTREME / RECLAIM on a 5m close / EXPANSION),
 // the P4H body close level, T1 / T2 targets on the reclaim side, the 4H extreme zone, and one 4H NOW row for retest-continuation, back-in-the-extreme-zone (no trade) and engulf reversal.
 // v3.3 header: + your Levels PRO v2.4.2 levels, AT LEVEL, WAIT/ARMED/GO plan with risk: side candles + levels + dashboard = 4H; path line = the chart-timeframe candle (Mac 11/22)
 // Shows the current 4H candle's life (OPEN -> EXTREME -> RECLAIM -> EXPANSION -> TARGET -> CLOSED)
@@ -57,8 +58,7 @@ dashTxt   = input.color(color.white, "Text", group = grpDb)
 grpMb = "Mobile / labels"
 mobile    = input.bool(false, "MOBILE MODE (iPhone): compact dashboard, bigger text, tighter drawings", group = grpMb)
 mobPosS   = input.string("Bottom Right", "Mobile dashboard position", options = ["Top Right", "Top Left", "Bottom Left", "Bottom Right", "Middle Right"], group = grpMb)
-mobSizeS  = input.string("Tiny", "Mobile text size", options = ["Tiny", "Small", "Normal", "Large"], group = grpMb)
-mobFull   = input.bool(false, "Mobile: full dashboard (CHECK, the five timeframe rows and the chart-candle row)", group = grpMb)
+mobSizeS  = input.string("Tiny", "Mobile text size (v4.0.2: the phone dashboard is always Tiny)", options = ["Tiny", "Small", "Normal", "Large"], group = grpMb)
 lvlLblS   = input.string("Right", "Level line labels", options = ["Right", "Left"], group = grpMb)
 pathLblS  = input.string("Right", "Path labels", options = ["Right", "Left"], group = grpMb)
 
@@ -497,8 +497,8 @@ int eC4 = mobile ? 8 : offC4H
 int eW = mobile ? 2 : candleW
 int ePath = mobile ? 10 : offPath
 int eStep = mobile ? 2 : pathStep
-string eSize = mobile ? mobSizeS : dashSizeS
-string lblSz = mobile ? size.normal : size.small
+string eSize = mobile ? "Tiny" : dashSizeS
+string lblSz = size.small
 
 // the current 4H candle's confirmation candles (3m / 5m; 1m on small charts), stored once per closed chart bar
 var h4o = array.new_float()
@@ -743,6 +743,8 @@ color rcCol = rPh >= 3 and rPh <= 5 and rEng != -rDir ? (rDir == 1 ? bullCol : b
 bgcolor(rcBgOn and not na(rcCol) ? color.new(rcCol, rPh == 3 ? math.min(rcBgTr + 6, 97) : rcBgTr) : na, title = "4H phase background")
 
 // ================= DRAWING =================
+var plY = array.new_float()
+var plL = array.new<label>()
 var bxs = array.new<box>()
 var lns = array.new<line>()
 var lbs = array.new<label>()
@@ -751,6 +753,8 @@ var table dash = showDash ? table.new(f_pos(mobile ? mobPosS : dashPosS), 2, 32,
 var color clear = color.new(color.black, 100)
 
 f_clear() =>
+    array.clear(plY)
+    array.clear(plL)
     while array.size(bxs) > 0
         box.delete(array.pop(bxs))
     while array.size(lns) > 0
@@ -767,11 +771,28 @@ f_candle(int cx, int hw, float o, float h, float l, float c, int bodyTr, int wic
     array.push(lns, line.new(cx, bot, cx, l, color = color.new(col, wickTr), width = wickW))
     array.push(lbs, label.new(cx, h, txt, style = label.style_label_down, color = clear, textcolor = chart.fg_color, size = lblSz))
 
+// v4.0.2: price labels closer than plGap share one plate (the later name is added under the first)
+float plGap = math.max(syminfo.mintick * 4, nz(ta.atr(14)) * (mobile ? 0.5 : 0.3))
+f_plate(int x, float y, string txt, string sty, color bg, color tc) =>
+    bool merged = false
+    int n = array.size(plY)
+    if n > 0
+        for j = 0 to n - 1
+            if not merged and math.abs(array.get(plY, j) - y) < plGap
+                label lb = array.get(plL, j)
+                label.set_text(lb, label.get_text(lb) + "\n" + txt)
+                merged := true
+    if not merged
+        label lb = label.new(x, y, txt, style = sty, color = bg, textcolor = tc, size = lblSz)
+        array.push(lbs, lb)
+        array.push(plY, y)
+        array.push(plL, lb)
+
 f_level(int x1, int x2, float y, color col, string sty, int w, string txt) =>
     if not na(y)
         array.push(lns, line.new(x1, y, x2, y, color = col, style = f_sty(sty), width = w, extend = extLeft ? extend.left : extend.none))
         bool onRight = lvlLblS == "Right"
-        array.push(lbs, label.new(onRight ? x2 : x1, y, txt + " " + str.tostring(y, format.mintick), style = onRight ? label.style_label_left : label.style_label_right, color = col, textcolor = color.white, size = lblSz))
+        f_plate(onRight ? x2 : x1, y, txt + " " + str.tostring(y, format.mintick), onRight ? label.style_label_left : label.style_label_right, col, color.white)
 
 f_row(int r, string k, string v, color vc) =>
     table.cell(dash, 0, r, k, text_color = dashTxt, text_halign = text.align_left, text_size = f_size(eSize))
@@ -981,40 +1002,40 @@ if barstate.islast
         int xR = x0 + 3 * eStep
         int xX = x0 + 4 * eStep
         string tagSty = pathLblS == "Right" ? label.style_label_left : label.style_label_right
-        array.push(lbs, label.new(x0, open, tfTxt + " CANDLE", style = label.style_label_right, color = clear, textcolor = pathCol, size = lblSz))
+        array.push(lbs, label.new(x0, open, mobile ? "" : tfTxt + " CANDLE", style = label.style_label_right, color = clear, textcolor = pathCol, size = lblSz))
         array.push(lns, line.new(x0, open, xO, open, color = pathCol, width = pathW))
         int curX = xO
         float curY = open
         if bSide == 0
-            array.push(lbs, label.new(xO, open, "1 OPEN ◀  waiting for the extreme", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
+            array.push(lbs, label.new(xO, open, mobile ? "1 ◀" : "1 OPEN ◀  waiting for the extreme", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
         else
-            array.push(lbs, label.new(xO, open, "1 OPEN", style = label.style_label_down, color = clear, textcolor = chart.fg_color, size = lblSz))
+            array.push(lbs, label.new(xO, open, mobile ? "1" : "1 OPEN", style = label.style_label_down, color = clear, textcolor = chart.fg_color, size = lblSz))
             array.push(lns, line.new(xO, open, xE, bExtP, color = pathCol, width = pathW))
             bool atExt = not bRF and not bLost
             string extLbl = bDrive ? "2 DRIVE " + (bDrvDir == 1 ? "▲ " : "▼ ") + f_px(bExtP) : "2 EXTREME " + f_px(bExtP)
             color extCol = bDrive ? (bDrvDir == 1 ? bullCol : bearCol) : atExt ? pathCol : chart.fg_color
-            array.push(lbs, label.new(xE, bExtP, extLbl + (atExt ? " ◀" : ""), style = tagSty, color = clear, textcolor = extCol, size = lblSz))
+            array.push(lbs, label.new(xE, bExtP, (mobile ? "2" : extLbl) + (atExt ? " ◀" : ""), style = tagSty, color = clear, textcolor = extCol, size = lblSz))
             if atExt
                 curX := xE
                 curY := bExtP
             else
                 array.push(lns, line.new(xE, bExtP, xR, open, color = pathCol, width = pathW))
                 bool atRcl = bStage == 3 and not bLost
-                array.push(lbs, label.new(xR, open, "3 RECLAIM" + (bRCount > 1 ? " ×" + str.tostring(bRCount) : "") + (atRcl ? (bNow == 3 ? " · RETEST ◀" : " · HOLDING ◀") : ""), style = tagSty, color = clear, textcolor = atRcl ? pathCol : chart.fg_color, size = lblSz))
+                array.push(lbs, label.new(xR, open, (mobile ? "3" : "3 RECLAIM") + (mobile ? "" : bRCount > 1 ? " ×" + str.tostring(bRCount) : "") + (atRcl ? (mobile ? " ◀" : bNow == 3 ? " · RETEST ◀" : " · HOLDING ◀") : ""), style = tagSty, color = clear, textcolor = atRcl ? pathCol : chart.fg_color, size = lblSz))
                 if bLost
                     array.push(lns, line.new(xR, open, xX, close, color = lostCol, width = pathW, style = line.style_dashed))
-                    array.push(lbs, label.new(xX, close, "RECLAIM LOST ◀", style = tagSty, color = clear, textcolor = lostCol, size = lblSz))
+                    array.push(lbs, label.new(xX, close, mobile ? "LOST ◀" : "RECLAIM LOST ◀", style = tagSty, color = clear, textcolor = lostCol, size = lblSz))
                     curX := xX
                     curY := close
                 else if bStage >= 4
                     // the expansion leg goes to the new prices the candle visited; the live price is marked after it
                     array.push(lns, line.new(xR, open, xX, bPeak, color = pathCol, width = pathW))
-                    array.push(lbs, label.new(xX, bPeak, "4 EXPANSION " + f_px(bPeak) + (bNow == 1 ? " ◀" : ""), style = tagSty, color = clear, textcolor = bNow == 1 ? pathCol : chart.fg_color, size = lblSz))
+                    array.push(lbs, label.new(xX, bPeak, (mobile ? "4" : "4 EXPANSION " + f_px(bPeak)) + (bNow == 1 ? " ◀" : ""), style = tagSty, color = clear, textcolor = bNow == 1 ? pathCol : chart.fg_color, size = lblSz))
                     curX := xX
                     curY := bPeak
                     if bNow != 1
                         array.push(lns, line.new(xX, bPeak, xX + eStep, close, color = pathCol, width = 1, style = line.style_dotted))
-                        array.push(lbs, label.new(xX + eStep, close, (bNow == 3 ? "RETEST" : "CONSOLIDATING") + " ◀", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
+                        array.push(lbs, label.new(xX + eStep, close, (mobile ? (bNow == 3 ? "RT" : "·") : bNow == 3 ? "RETEST" : "CONSOLIDATING") + " ◀", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
                         curX := xX + eStep
                         curY := close
                 else
@@ -1086,7 +1107,7 @@ if barstate.islast
                         int lx2 = bar_index + rightOff
                         bool onR = lvlLblS == "Right"
                         array.push(lns, line.new(lx1, pj, lx2, pj, color = lc, width = tr == 3 ? 2 : 1, style = tr == 1 ? line.style_dotted : line.style_solid))
-                        array.push(lbs, label.new(onR ? lx2 : lx1, pj, array.get(lvN, j) + " " + str.tostring(pj, format.mintick), style = onR ? label.style_label_left : label.style_label_right, color = color.new(#060B14, 15), textcolor = lc, size = lblSz))
+                        f_plate(onR ? lx2 : lx1, pj, array.get(lvN, j) + " " + str.tostring(pj, format.mintick), onR ? label.style_label_left : label.style_label_right, color.new(#060B14, 15), lc)
 
 
     // ---- v4.0: 4H NOW (phase + case), T1 / T2 on the reclaim side, extreme zone
@@ -1107,10 +1128,10 @@ if barstate.islast
         int tx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
         if not na(rT1p)
             array.push(lns, line.new(tx1, rT1p, tx2, rT1p, color = rDir == 1 ? bullCol : bearCol, width = 2, style = line.style_dashed))
-            array.push(lbs, label.new(tx2, rT1p, "T1 " + rT1n + " " + f_px(rT1p), style = label.style_label_left, color = rDir == 1 ? bullCol : bearCol, textcolor = color.white, size = lblSz))
+            f_plate(tx2, rT1p, "T1 " + rT1n + " " + f_px(rT1p), label.style_label_left, rDir == 1 ? bullCol : bearCol, color.white)
         if not na(rT2p)
             array.push(lns, line.new(tx1, rT2p, tx2, rT2p, color = color.new(rDir == 1 ? bullCol : bearCol, 40), width = 1, style = line.style_dashed))
-            array.push(lbs, label.new(tx2, rT2p, "T2 " + rT2n + " " + f_px(rT2p), style = label.style_label_left, color = color.new(rDir == 1 ? bullCol : bearCol, 40), textcolor = color.white, size = lblSz))
+            f_plate(tx2, rT2p, "T2 " + rT2n + " " + f_px(rT2p), label.style_label_left, color.new(rDir == 1 ? bullCol : bearCol, 40), color.white)
     if rcZoneOn and rDir != 0 and not na(rO) and not na(rExt)
         int zx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
         array.push(bxs, box.new(zx1, math.max(rExt, rO), bar_index + rightOff, math.min(rExt, rO), border_color = color.new(#ff9800, 40), border_width = 1, bgcolor = color.new(#ff9800, rPh == 6 and rZ == 1 ? 70 : 88), text = "4H EXTREME ZONE", text_color = #ff9800, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
@@ -1245,7 +1266,8 @@ if barstate.islast
     color dnBg = color.new(bearCol, 72)
 
     if showDash
-        table.cell(dash, 0, 0, enter ? (mobile ? "ENTER " + dirG : "4H LIVE MODEL · ENTER " + dirG) : tfAl != 0 ? (mobile ? (tfAl == 1 ? "TF ALIGNED ▲" : "TF ALIGNED ▼") : "4H LIVE MODEL · TF ALIGNED " + (tfAl == 1 ? "▲" : "▼")) : "4H LIVE MODEL", text_color = dashTxt, text_halign = text.align_center, text_size = f_size(eSize), bgcolor = enter ? color.new(Dg == 1 ? bullCol : bearCol, 25) : tfAl != 0 ? color.new(tfAl == 1 ? bullCol : bearCol, 45) : color.new(pathCol, 35))
+        if not mobile
+            table.cell(dash, 0, 0, enter ? (mobile ? "ENTER " + dirG : "4H LIVE MODEL · ENTER " + dirG) : tfAl != 0 ? (mobile ? (tfAl == 1 ? "TF ALIGNED ▲" : "TF ALIGNED ▼") : "4H LIVE MODEL · TF ALIGNED " + (tfAl == 1 ? "▲" : "▼")) : "4H LIVE MODEL", text_color = dashTxt, text_halign = text.align_center, text_size = f_size(eSize), bgcolor = enter ? color.new(Dg == 1 ? bullCol : bearCol, 25) : tfAl != 0 ? color.new(tfAl == 1 ? bullCol : bearCol, 45) : color.new(pathCol, 35))
         table.merge_cells(dash, 0, 0, 1, 0)
         string modelTxt = drive4 ? (drv4Dir == 1 ? "BULLISH DRIVE" : "BEARISH DRIVE") : side4 == 1 ? "BULLISH" : side4 == -1 ? "BEARISH" : "—"
         color modelCol = drive4 ? (drv4Dir == 1 ? bullCol : bearCol) : side4 == 1 ? bullCol : side4 == -1 ? bearCol : dashTxt
@@ -1263,43 +1285,15 @@ if barstate.islast
         string alTxt = side4 == 0 or p4Dir == 0 ? "—" : side4 == p4Dir ? "WITH P4H" : "COUNTER P4H"
         color alCol = side4 == 0 or p4Dir == 0 ? dashTxt : side4 == p4Dir ? modelCol : #ffb300
         if mobile
-            // 7 rows sized for a phone: what you need at a glance
-            var shortNames = array.from("OPEN", "EXTREME", "RECLAIM", "EXPAND")
-            string n4M = stage == 4 ? (now4 == 1 ? " ▶" : now4 == 3 ? " RT" : " CONS") : stage == 3 ? (now4 == 3 ? " RT" : "") : ""
-            string nBM = bStage == 4 ? (bNow == 1 ? " ▶" : bNow == 3 ? " RT" : " CONS") : bStage == 3 ? (bNow == 3 ? " RT" : "") : ""
-            string s4 = drive4 ? (drv4Dir == 1 ? "DRIVE ▲" : "DRIVE ▼") : (side4 == 1 ? "BULL " : side4 == -1 ? "BEAR " : "— ") + str.tostring(stage) + "/4 " + array.get(shortNames, stage - 1) + n4M
-            string sB = bDrive ? (bDrvDir == 1 ? "DRIVE ▲" : "DRIVE ▼") : (bSide == 1 ? "BULL " : bSide == -1 ? "BEAR " : "— ") + str.tostring(bStage) + "/4 " + array.get(shortNames, bStage - 1) + nBM
-            // compact by default: what to do, the 4H case, targets, alignment summary, risk, time left
-            int mr = 1
-            f_rowBg(mr, "ENTRY", gateTxt, gateCol, gateBg)
-            mr += 1
-            f_rowBg(mr, "4H NOW", rNowM, rNowCol, rNowBg)
-            mr += 1
-            f_row(mr, "TARGETS", rTgtTxt, rDir == 1 ? bullCol : rDir == -1 ? bearCol : dashTxt)
-            mr += 1
-            if mobFull
-                f_row(mr, "CHECK", chkTxt, dashTxt)
-                mr += 1
-                f_tfRow(mr, "3m", s3, k3c, k3t, O4, bullCol, bearCol, upBg, dnBg)
-                mr += 1
-                f_tfRow(mr, "5m", s5, k5c, k5t, O4, bullCol, bearCol, upBg, dnBg)
-                mr += 1
-                f_tfRow(mr, "15m", s15, k15c, k15t, O4, bullCol, bearCol, upBg, dnBg)
-                mr += 1
-                f_tfRow(mr, "30m", s30, k30c, k30t, O4, bullCol, bearCol, upBg, dnBg)
-                mr += 1
-                f_tfRow(mr, "1H", s60, k60c, k60t, O4, bullCol, bearCol, upBg, dnBg)
-                mr += 1
-            f_rowBg(mr, "TF ALIGN", tfAlTxt, tfAl == 0 ? dashTxt : color.white, tfAl == 1 ? color.new(bullCol, 45) : tfAl == -1 ? color.new(bearCol, 45) : dashBg)
-            mr += 1
-            f_row(mr, "4H", s4, lost4 ? lostCol : modelCol)
-            mr += 1
-            if mobFull
-                f_row(mr, tfTxt, sB, bDrive ? (bDrvDir == 1 ? bullCol : bearCol) : bSide == 1 ? bullCol : bSide == -1 ? bearCol : dashTxt)
-                mr += 1
-            f_row(mr, "RISK", riskM, enter ? gateCol : dashTxt)
-            mr += 1
-            f_row(mr, "4H CLOSE", cdTxt, dashTxt)
+            // v4.0.2 phone dashboard: 4 rows. Row 0 (header) = the one decision; then targets, risk, time left.
+            bool tooFar = g3 and not g5 and not enter
+            string decM = enter ? "ENTER " + dirG + " → " + (na(rT1p) ? "no level" : rT1n) : rNowM + (tooFar and (rPh == 4 or rPh == 5) ? " · don't chase" : "")
+            color decBg = enter ? color.new(Dg == 1 ? bullCol : bearCol, 25) : rPh >= 3 and rPh <= 5 and not rEngAg ? color.new(rDir == 1 ? bullCol : bearCol, 45) : rPh == 2 ? color.new(#ff9800, 55) : color.new(#455a64, 30)
+            table.cell(dash, 0, 0, decM, text_color = color.white, text_halign = text.align_center, text_size = size.tiny, bgcolor = decBg)
+            string tgM = not rTrade or rDir == 0 ? "—" : (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : " · " + rT2n + " " + f_px(rT2p))
+            f_row(1, "T1 · T2", tgM, rDir == 1 ? bullCol : rDir == -1 ? bearCol : dashTxt)
+            f_row(2, "RISK", riskM, enter ? gateCol : dashTxt)
+            f_row(3, "4H CLOSE", cdTxt, dashTxt)
         else
             f_rowBg(1, "ENTRY", gateTxt, gateCol, gateBg)
             f_rowBg(2, "4H NOW", rNowTxt, rNowCol, rNowBg)
