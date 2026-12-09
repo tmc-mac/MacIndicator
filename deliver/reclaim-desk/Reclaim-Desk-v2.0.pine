@@ -1,0 +1,709 @@
+//@version=6
+// RECLAIM DESK 2.0 (Team Mac)
+// One job: keep you patient until the 4H candle reclaims its open, then point you at the next levels on the reclaim side.
+// The 4H life is read from CLOSED 5-minute candles only, so a phase never appears and then vanishes:
+//   OPEN      the 4H candle has opened; no 5m close away from the open yet
+//   EXTREME   price closed away from the open; that side is the extreme (low first = bullish template, high first = bearish)
+//   RECLAIM   a 5m candle CLOSED back beyond the open on the other side: control shifted
+//   EXPANSION a 5m candle CLOSED past the reclaim candle's high (bullish) / low (bearish): the body is building
+//   RETEST    after the reclaim, price came back to the open and 5m candles still close on the reclaim side
+//             (a 5m close past the retest's high / low = CONTINUATION, back to EXPANSION)
+//   NO TRADE  a 5m candle closed back through the open (reclaim lost); worst case, price is back in the extreme zone
+// Also read: DRIVE (the extreme runs through the previous 4H's far side with no reclaim, not a setup) and
+// ENGULF (the 4H body is engulfing the previous 4H body: a reversal of the last 4H).
+// Education and decision support only. It describes what price did; it does not predict or promise anything.
+indicator("Reclaim Desk 2.0", shorttitle = "RECLAIM DESK 2.0", overlay = true, max_bars_back = 500, max_boxes_count = 10, max_lines_count = 80, max_labels_count = 80)
+
+// ================= INPUTS =================
+grpM = "Model (5m closes)"
+tolTk   = input.int(1, "A 5m close counts as beyond the open by at least (ticks)", minval = 0, maxval = 40, group = grpM)
+rtPts   = input.float(5.0, "Retest zone: within this many points of the open", minval = 0, step = 0.25, group = grpM)
+zonePct = input.float(35, "Extreme zone: the part of the extreme leg nearest the extreme (%)", minval = 5, maxval = 100, step = 5, group = grpM)
+chaseX  = input.float(1.0, "EXTENDED (don't chase) once price is this many extreme legs past the open", minval = 0.25, maxval = 5, step = 0.25, group = grpM)
+stopTk  = input.int(4, "Stop buffer beyond the extreme (ticks)", minval = 0, maxval = 400, group = grpM)
+
+grpL = "Your levels"
+lvPrev4 = input.bool(true, "Previous 4H: high, low, body open, body close", group = grpL)
+lvDay   = input.bool(true, "PDH / PDL / PDC + Daily Open", group = grpL)
+lvWeek  = input.bool(true, "PWH / PWL / Week Open / PWO", group = grpL)
+lvMonth = input.bool(true, "Month: MO / MH / ML / PMO / PMoH / PMoL", group = grpL)
+lvSess  = input.bool(true, "Asia + London high / low", group = grpL)
+lvOpens = input.bool(true, "06:30 (NY) and 15:00 opens", group = grpL)
+lvIB    = input.bool(true, "Initial balance high / low", group = grpL)
+lvVW    = input.bool(true, "Session VWAP", group = grpL)
+nLvDesk = input.int(10, "Levels drawn, nearest N (desktop)", minval = 2, maxval = 25, group = grpL)
+nLvMob  = input.int(6, "Levels drawn, nearest N (mobile)", minval = 2, maxval = 15, group = grpL)
+nameOnly = input.bool(false, "Level labels: names only (no price)", group = grpL)
+
+grpV = "Look"
+mobile  = input.bool(true, "MOBILE MODE (iPhone): short rows, fewer levels", group = grpV)
+bgOn    = input.bool(true, "Background color by 4H phase", group = grpV)
+bgTr    = input.int(84, "Background transparency (higher = fainter)", minval = 60, maxval = 97, group = grpV)
+zoneOn  = input.bool(true, "Extreme zone box", group = grpV)
+dashPos = input.string("Bottom Right", "Dashboard position", options = ["Top Right", "Top Left", "Bottom Right", "Bottom Left", "Middle Right"], group = grpV)
+dashSz  = input.string("Small", "Dashboard text", options = ["Tiny", "Small", "Normal", "Large"], group = grpV)
+lblSzS  = input.string("Small", "Chart label text", options = ["Tiny", "Small", "Normal"], group = grpV)
+offR    = input.int(4, "Labels: bars right of the last bar", minval = 1, maxval = 60, group = grpV)
+bullCol = input.color(#00c853, "Bullish / long", group = grpV)
+bearCol = input.color(#ff4f7b, "Bearish / short", group = grpV)
+
+grpP = "3-candle runs"
+pOn   = input.bool(true, "3-candle row (three closes in a row, bodies at least half the range)", group = grpP)
+pAge  = input.int(4, "Hide a run older than this many candles of its timeframe", minval = 0, maxval = 30, group = grpP)
+
+grpA = "Alerts (create one alert with 'Any alert() function call')"
+alPh  = input.bool(true, "Alert on every phase change (reclaim, expansion, retest, continuation, no trade)", group = grpA)
+alEng = input.bool(true, "Alert when the 4H starts engulfing the previous 4H", group = grpA)
+
+// Phase colors (fixed so the dashboard legend and the background always agree)
+color C_OPEN = #607d8b
+color C_EXT  = #ff9800
+color C_RCL  = #00b8d4
+color C_RT   = #ffd54f
+color C_NO   = #8d8d8d
+color C_TXT  = color.white
+color C_DIM  = #9fb3c8
+color C_BG   = #0d1117
+
+// ================= HELPERS =================
+f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
+f_pts(float v) => na(v) ? "—" : (v >= 0 ? "+" : "") + str.tostring(v, "0.00")
+f_size(string s) => s == "Tiny" ? size.tiny : s == "Normal" ? size.normal : s == "Large" ? size.large : size.small
+f_pos(string s) => s == "Top Left" ? position.top_left : s == "Top Right" ? position.top_right : s == "Bottom Left" ? position.bottom_left : s == "Middle Right" ? position.middle_right : position.bottom_right
+f_hm(float ms) =>
+    int s = math.max(0, int(math.floor(nz(ms) / 1000)))
+    int h = int(s / 3600)
+    int m = int((s % 3600) / 60)
+    h > 0 ? str.tostring(h) + "h" + str.tostring(m, "00") : str.tostring(m) + "m"
+f_phName(int ph) => ph == 1 ? "OPEN" : ph == 2 ? "EXTREME" : ph == 3 ? "RECLAIM" : ph == 4 ? "EXPANSION" : ph == 5 ? "RETEST" : ph == 6 ? "NO TRADE" : "—"
+
+if timeframe.in_seconds() > 14400
+    runtime.error("Reclaim Desk works on chart timeframes at or below 4H.")
+
+// ================= THE 4H ENGINE (runs on 5m candles) =================
+// Called inside request.security so every value is computed on the 5m series itself.
+// Returns, after each 5m close: phase, template direction, 4H open/high/low, extreme, reclaim-candle level,
+// expansion peak, reclaim count, time the phase started, continuation flag, in-extreme-zone flag, drive flag,
+// engulf direction, previous 4H O/H/L/C, 4H start time, extreme-zone edge, retest high/low, and the 5m close time.
+f_eng(simple float tol, simple float rtz, simple float zp) =>
+    var float O = na
+    var float H = na
+    var float L = na
+    var int dir = 0
+    var int ph = 0
+    var float ext = na
+    var float rcl = na
+    var float pk = na
+    var float rtX = na
+    var int nR = 0
+    var int phT = na
+    var int cont = 0
+    var float pO = na
+    var float pH = na
+    var float pL = na
+    var float pC = na
+    var int tS = na
+    var float lastC = na
+    int t4e = time("240")
+    int prevPh = ph
+    bool nb = not na(t4e) and t4e != nz(tS, -1)
+    if nb
+        if not na(O)
+            pO := O
+            pH := H
+            pL := L
+            pC := lastC
+        O := open
+        H := high
+        L := low
+        dir := 0
+        ph := 1
+        ext := na
+        rcl := na
+        pk := na
+        rtX := na
+        nR := 0
+        cont := 0
+        tS := t4e
+    else if not na(O)
+        H := math.max(H, high)
+        L := math.min(L, low)
+    lastC := close
+    if not na(O)
+        float extPrev = ext
+        int cs = close > O + tol ? 1 : close < O - tol ? -1 : 0
+        if ph == 1 and cs != 0
+            dir := -cs
+            ph := 2
+        if dir != 0
+            ext := dir == 1 ? L : H
+            bool newExt = not na(extPrev) and (dir == 1 ? low < extPrev : high > extPrev)
+            if ph == 2
+                if cs == dir
+                    ph := 3
+                    nR += 1
+                    rcl := dir == 1 ? high : low
+                    pk := rcl
+                    cont := 0
+            else if ph >= 3 and ph <= 5
+                if cs == -dir
+                    ph := 6
+                    cont := 0
+                else
+                    bool touch = dir == 1 ? low <= O + rtz : high >= O - rtz
+                    if ph == 3
+                        if dir == 1 ? close > rcl : close < rcl
+                            ph := 4
+                            pk := dir == 1 ? high : low
+                        else if touch
+                            ph := 5
+                            rtX := dir == 1 ? high : low
+                    else if ph == 4
+                        pk := dir == 1 ? math.max(pk, high) : math.min(pk, low)
+                        if touch
+                            ph := 5
+                            rtX := dir == 1 ? high : low
+                    else
+                        if dir == 1 ? close > rtX : close < rtX
+                            ph := 4
+                            cont := 1
+                            pk := dir == 1 ? math.max(pk, high) : math.min(pk, low)
+                        else
+                            rtX := dir == 1 ? math.max(rtX, high) : math.min(rtX, low)
+            else if ph == 6
+                if newExt
+                    ph := 2
+                else if cs == dir
+                    ph := 3
+                    nR += 1
+                    rcl := dir == 1 ? high : low
+                    pk := rcl
+    if ph != prevPh
+        phT := time
+    float zE = dir == 1 ? ext + (O - ext) * zp : dir == -1 ? ext - (ext - O) * zp : na
+    int inZ = dir != 0 and not na(zE) and (dir == 1 ? close <= zE : close >= zE) ? 1 : 0
+    int drv = ph == 2 and not na(pL) and (dir == 1 ? close < pL : close > pH) ? 1 : 0
+    float bt = math.max(pO, pC)
+    float bb = math.min(pO, pC)
+    int eng = na(pO) or na(O) ? 0 : O >= bt and close < bb ? -1 : O <= bb and close > bt ? 1 : 0
+    [ph, dir, O, H, L, ext, rcl, pk, nR, phT, cont, inZ, drv, eng, pO, pH, pL, pC, tS, zE, rtX, time_close]
+
+// Confirmed form for charts below 5m: the state after the last CLOSED 5m candle.
+f_engC(simple float tol, simple float rtz, simple float zp) =>
+    [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21] = f_eng(tol, rtz, zp)
+    [a0[1], a1[1], a2[1], a3[1], a4[1], a5[1], a6[1], a7[1], a8[1], a9[1], a10[1], a11[1], a12[1], a13[1], a14[1], a15[1], a16[1], a17[1], a18[1], a19[1], a20[1], a21[1]]
+
+float TOL = tolTk * syminfo.mintick
+float ZP = zonePct / 100.0
+int chSec = timeframe.in_seconds()
+bool ltfMode = chSec >= 300
+string ltfTf = ltfMode ? "5" : timeframe.period
+
+// Charts at 5m and above: every 5m candle inside the chart bar; the newest CLOSED one is used (live too).
+[xPh, xDir, xO, xH, xL, xExt, xRcl, xPk, xNR, xPhT, xCont, xZ, xDrv, xEng, xpO, xpH, xpL, xpC, xTS, xZE, xRt, xTc] = request.security_lower_tf(syminfo.tickerid, ltfTf, f_eng(TOL, rtPts, ZP))
+// Charts below 5m: the last closed 5m candle (lookahead with [1] = confirmed, never repaints).
+[cPh, cDir, cO, cH, cL, cExt, cRcl, cPk, cNR, cPhT, cCont, cZ, cDrv, cEng, cpO, cpH, cpL, cpC, cTS, cZE, cRt, cTc] = request.security(syminfo.tickerid, "5", f_engC(TOL, rtPts, ZP), lookahead = barmerge.lookahead_on)
+
+var int ePh = 0
+var int eDir = 0
+var float eO = na
+var float eH = na
+var float eL = na
+var float eExt = na
+var float eRcl = na
+var float ePk = na
+var int eNR = 0
+var int ePhT = na
+var int eCont = 0
+var int eZ = 0
+var int eDrv = 0
+var int eEng = 0
+var float epO = na
+var float epH = na
+var float epL = na
+var float epC = na
+var int eTS = na
+var float eZE = na
+var float eRt = na
+if ltfMode
+    int k = -1
+    int n = array.size(xPh)
+    if n > 0
+        for i = n - 1 to 0
+            if array.get(xTc, i) <= timenow
+                k := i
+                break
+    if k >= 0
+        ePh := array.get(xPh, k)
+        eDir := array.get(xDir, k)
+        eO := array.get(xO, k)
+        eH := array.get(xH, k)
+        eL := array.get(xL, k)
+        eExt := array.get(xExt, k)
+        eRcl := array.get(xRcl, k)
+        ePk := array.get(xPk, k)
+        eNR := array.get(xNR, k)
+        ePhT := array.get(xPhT, k)
+        eCont := array.get(xCont, k)
+        eZ := array.get(xZ, k)
+        eDrv := array.get(xDrv, k)
+        eEng := array.get(xEng, k)
+        epO := array.get(xpO, k)
+        epH := array.get(xpH, k)
+        epL := array.get(xpL, k)
+        epC := array.get(xpC, k)
+        eTS := array.get(xTS, k)
+        eZE := array.get(xZE, k)
+        eRt := array.get(xRt, k)
+else
+    ePh := nz(cPh)
+    eDir := nz(cDir)
+    eO := cO
+    eH := cH
+    eL := cL
+    eExt := cExt
+    eRcl := cRcl
+    ePk := cPk
+    eNR := nz(cNR)
+    ePhT := cPhT
+    eCont := nz(cCont)
+    eZ := nz(cZ)
+    eDrv := nz(cDrv)
+    eEng := nz(cEng)
+    epO := cpO
+    epH := cpH
+    epL := cpL
+    epC := cpC
+    eTS := cTS
+    eZE := cZE
+    eRt := cRt
+
+// ================= BACKGROUND BY PHASE =================
+color phCol = ePh == 1 ? C_OPEN : ePh == 2 ? C_EXT : ePh == 3 ? C_RCL : ePh == 4 ? (eDir == 1 ? bullCol : bearCol) : ePh == 5 ? C_RT : ePh == 6 ? C_NO : color(na)
+bgcolor(bgOn and ePh > 0 ? color.new(phCol, ePh == 6 and eZ == 1 ? math.max(bgTr - 6, 55) : bgTr) : na, title = "4H phase background")
+
+// ================= YOUR LEVELS (Levels PRO v2.4.2 math, Pacific time) =================
+string LTZ = "America/Los_Angeles"
+lvNewDay    = ta.change(time("D", LTZ)) != 0
+lvInAsia    = not na(time(timeframe.period, "1500-0000", LTZ))
+lvInLon     = not na(time(timeframe.period, "0000-0630", LTZ))
+lvAsiaStart = not barstate.isfirst and lvInAsia and not lvInAsia[1]
+lvAsiaEnd   = not lvInAsia and lvInAsia[1]
+lvLonStart  = not barstate.isfirst and lvInLon and not lvInLon[1]
+lvLonEnd    = not lvInLon and lvInLon[1]
+lvY  = year(time, LTZ)
+lvMo = month(time, LTZ)
+lvDd = dayofmonth(time, LTZ)
+lvTs0630 = timestamp(LTZ, lvY, lvMo, lvDd, 6, 30)
+lvTs0730 = timestamp(LTZ, lvY, lvMo, lvDd, 7, 30)
+lvTs1500 = timestamp(LTZ, lvY, lvMo, lvDd, 15, 0)
+lvX0630 = time >= lvTs0630 and nz(time[1]) < lvTs0630
+lvX1500 = time >= lvTs1500 and nz(time[1]) < lvTs1500
+lvInIB  = time >= lvTs0630 and time < lvTs0730
+
+var float dayHi = na
+var float dayLo = na
+var float prevDayHi = na
+var float prevDayLo = na
+var float prevDayC = na
+var float dayOpen = na
+var bool dayFull = false
+if lvNewDay
+    prevDayHi := dayFull ? dayHi : na
+    prevDayLo := dayFull ? dayLo : na
+    prevDayC  := nz(close[1], close)
+    dayHi     := high
+    dayLo     := low
+    dayOpen   := open
+    dayFull   := true
+else
+    if na(dayHi)
+        dayHi   := high
+        dayLo   := low
+        dayOpen := na
+    dayHi := math.max(dayHi, high)
+    dayLo := math.min(dayLo, low)
+
+var float asiaHiL = na
+var float asiaLoL = na
+var float asiaHiK = na
+var float asiaLoK = na
+if lvAsiaStart
+    asiaHiL := high
+    asiaLoL := low
+if lvInAsia
+    asiaHiL := math.max(nz(asiaHiL, high), high)
+    asiaLoL := math.min(nz(asiaLoL, low),  low)
+if lvAsiaEnd and not na(asiaHiL)
+    asiaHiK := asiaHiL
+    asiaLoK := asiaLoL
+asiaHi = lvInAsia ? asiaHiL : asiaHiK
+asiaLo = lvInAsia ? asiaLoL : asiaLoK
+
+var float lonHiL = na
+var float lonLoL = na
+var float lonHiK = na
+var float lonLoK = na
+if lvLonStart
+    lonHiL := high
+    lonLoL := low
+if lvInLon
+    lonHiL := math.max(nz(lonHiL, high), high)
+    lonLoL := math.min(nz(lonLoL, low),  low)
+if lvLonEnd and not na(lonHiL)
+    lonHiK := lonHiL
+    lonLoK := lonLoL
+lonHi = lvInLon ? lonHiL : lonHiK
+lonLo = lvInLon ? lonLoL : lonLoK
+
+var float open0630 = na
+var int   day0630  = -1
+var float open1500 = na
+var int   day1500  = -1
+if lvX0630
+    open0630 := time == lvTs0630 ? open : na
+    day0630  := lvDd
+if lvX1500
+    open1500 := time == lvTs1500 ? open : na
+    day1500  := lvDd
+o0630 = day0630 == lvDd ? open0630 : na
+o1500 = day1500 == lvDd ? open1500 : na
+
+var float ibHiL = na
+var float ibLoL = na
+var float ibHi = na
+var float ibLo = na
+if lvNewDay
+    ibHiL := na
+    ibLoL := na
+    ibHi  := na
+    ibLo  := na
+if lvInIB
+    ibHiL := math.max(nz(ibHiL, high), high)
+    ibLoL := math.min(nz(ibLoL, low),  low)
+    ibHi  := ibHiL
+    ibLo  := ibLoL
+
+var float vwPV = 0.0
+var float vwVol = 0.0
+if lvX0630 or lvNewDay
+    vwPV  := 0.0
+    vwVol := 0.0
+if time >= lvTs0630
+    vwPV  := vwPV + hlc3 * volume
+    vwVol := vwVol + volume
+sessVWAP = vwVol > 0 ? vwPV / vwVol : na
+
+pwh_v   = request.security(syminfo.tickerid, "W", high[1], lookahead = barmerge.lookahead_on)
+pwl_v   = request.security(syminfo.tickerid, "W", low[1],  lookahead = barmerge.lookahead_on)
+wk_open = request.security(syminfo.tickerid, "W", open,    lookahead = barmerge.lookahead_on)
+pwo_v   = request.security(syminfo.tickerid, "W", open[1], lookahead = barmerge.lookahead_on)
+mo_v    = request.security(syminfo.tickerid, "M", open,    lookahead = barmerge.lookahead_on)
+pmo_v   = request.security(syminfo.tickerid, "M", open[1], lookahead = barmerge.lookahead_on)
+pmoh_v  = request.security(syminfo.tickerid, "M", high[1], lookahead = barmerge.lookahead_on)
+pmol_v  = request.security(syminfo.tickerid, "M", low[1],  lookahead = barmerge.lookahead_on)
+
+int  m_start_t = time("M")
+bool roll_m    = ta.change(time("M")) != 0
+var bool  mSeen  = false
+var float mHiAcc = na
+var float mLoAcc = na
+if roll_m
+    mSeen  := not na(m_start_t) and time == m_start_t
+    mHiAcc := na
+    mLoAcc := na
+mh_v = mSeen ? mHiAcc : na
+ml_v = mSeen ? mLoAcc : na
+mHiAcc := math.max(nz(mHiAcc, high), high)
+mLoAcc := math.min(nz(mLoAcc, low), low)
+
+// ================= 3-CANDLE RUNS (closed candles only) =================
+// A run = three candles of one color in a row, each closing past the one before, each body at least half its range.
+// Returns how many candles ago the last run completed and its direction, on CLOSED candles of that timeframe.
+f_run() =>
+    float rg = high - low
+    bool big = rg > 0 and math.abs(close - open) >= rg * 0.5
+    bool up3 = close > open and close[1] > open[1] and close[2] > open[2] and close > close[1] and close[1] > close[2] and big and big[1] and big[2]
+    bool dn3 = close < open and close[1] < open[1] and close[2] < open[2] and close < close[1] and close[1] < close[2] and big and big[1] and big[2]
+    int age = ta.barssince(up3 or dn3)
+    int d = ta.valuewhen(up3 or dn3, up3 ? 1 : -1, 0)
+    [age[1], d[1]]
+[r15a, r15d] = request.security(syminfo.tickerid, "15",  f_run(), lookahead = barmerge.lookahead_on)
+[r30a, r30d] = request.security(syminfo.tickerid, "30",  f_run(), lookahead = barmerge.lookahead_on)
+[r60a, r60d] = request.security(syminfo.tickerid, "60",  f_run(), lookahead = barmerge.lookahead_on)
+[r4a,  r4d]  = request.security(syminfo.tickerid, "240", f_run(), lookahead = barmerge.lookahead_on)
+f_runTxt(string tf, int tfSec, int age, int d) =>
+    tfSec < chSec or na(age) or age > pAge ? "" : tf + " " + (d == 1 ? "▲▲▲" : "▼▼▼") + " " + (age == 0 ? "now" : str.tostring(age) + " ago")
+
+// ================= LEVEL LIST =================
+f_add(string[] n, float[] p, int[] g, bool on, string nm, float px, int tier) =>
+    if on and not na(px)
+        bool dup = false
+        int sz = array.size(p)
+        if sz > 0
+            for j = 0 to sz - 1
+                if not dup and math.abs(array.get(p, j) - px) <= syminfo.mintick * 2
+                    dup := true
+                    array.set(n, j, array.get(n, j) + " · " + nm)
+                    array.set(g, j, math.max(array.get(g, j), tier))
+        if not dup
+            array.push(n, nm)
+            array.push(p, px)
+            array.push(g, tier)
+
+// The next three levels beyond `from` in direction `d`, nearest first (at least 4 ticks away).
+f_targets(string[] n, float[] p, float from, int d) =>
+    tn = array.new_string()
+    tp = array.new_float()
+    int sz = array.size(p)
+    if sz > 0 and d != 0 and not na(from)
+        float last = from
+        for k = 0 to 2
+            float best = na
+            string bn = ""
+            for j = 0 to sz - 1
+                float pj = array.get(p, j)
+                float gap = d == 1 ? pj - last : last - pj
+                if gap > syminfo.mintick * 4 and (na(best) or (d == 1 ? pj < best : pj > best))
+                    best := pj
+                    bn := array.get(n, j)
+            if not na(best)
+                array.push(tn, bn)
+                array.push(tp, best)
+                last := best
+    [tn, tp]
+
+// ================= DRAWING + DASHBOARD (last bar only) =================
+var lns = array.new<line>()
+var lbs = array.new<label>()
+var bxs = array.new<box>()
+var table dash = table.new(f_pos(dashPos), 2, 12, bgcolor = C_BG, frame_color = color.new(color.gray, 60), frame_width = 1, border_color = color.new(color.gray, 85), border_width = 1)
+string LSZ = lblSzS == "Tiny" ? size.tiny : lblSzS == "Normal" ? size.normal : size.small
+string TSZ = f_size(dashSz)
+float atrC = ta.atr(14)
+
+f_cell(int r, string k, string v, color vc, color bg) =>
+    table.cell(dash, 0, r, k, text_color = C_DIM, text_halign = text.align_left, text_size = TSZ, bgcolor = bg)
+    table.cell(dash, 1, r, v, text_color = vc, text_halign = text.align_right, text_size = TSZ, bgcolor = bg)
+
+varip int lastAlPh = -1
+varip int lastAlEng = 0
+
+if barstate.islast
+    while array.size(lns) > 0
+        line.delete(array.pop(lns))
+    while array.size(lbs) > 0
+        label.delete(array.pop(lbs))
+    while array.size(bxs) > 0
+        box.delete(array.pop(bxs))
+    table.clear(dash, 0, 0, 1, 11)
+
+    int D = eDir
+    float O = eO
+    bool have = ePh > 0 and not na(O)
+    float p4BT = math.max(epO, epC)
+    float p4BB = math.min(epO, epC)
+    string p4BTn = epC >= epO ? "P4H CLOSE" : "P4H OPEN"
+    string p4BBn = epC >= epO ? "P4H OPEN" : "P4H CLOSE"
+
+    // ---- level list: 4H references first, then your institutional set
+    lvN = array.new_string()
+    lvP = array.new_float()
+    lvG = array.new_int()
+    f_add(lvN, lvP, lvG, lvPrev4, "P4H HIGH", epH, 3)
+    f_add(lvN, lvP, lvG, lvPrev4, "P4H LOW", epL, 3)
+    f_add(lvN, lvP, lvG, lvPrev4, p4BTn, p4BT, 3)
+    f_add(lvN, lvP, lvG, lvPrev4, p4BBn, p4BB, 3)
+    f_add(lvN, lvP, lvG, lvMonth, "PMoH", pmoh_v, 2)
+    f_add(lvN, lvP, lvG, lvMonth, "PMoL", pmol_v, 2)
+    f_add(lvN, lvP, lvG, lvWeek, "PWH", pwh_v, 2)
+    f_add(lvN, lvP, lvG, lvWeek, "PWL", pwl_v, 2)
+    f_add(lvN, lvP, lvG, lvDay, "PDH", prevDayHi, 2)
+    f_add(lvN, lvP, lvG, lvDay, "PDL", prevDayLo, 2)
+    f_add(lvN, lvP, lvG, lvWeek, "WO", wk_open, 2)
+    f_add(lvN, lvP, lvG, lvMonth, "MO", mo_v, 2)
+    f_add(lvN, lvP, lvG, lvDay, "PDC", prevDayC, 1)
+    f_add(lvN, lvP, lvG, lvDay, "DO", dayOpen, 1)
+    f_add(lvN, lvP, lvG, lvOpens, "NYO 06:30", o0630, 1)
+    f_add(lvN, lvP, lvG, lvVW, "VWAP", sessVWAP, 1)
+    f_add(lvN, lvP, lvG, lvMonth, "MH", mh_v, 1)
+    f_add(lvN, lvP, lvG, lvMonth, "ML", ml_v, 1)
+    f_add(lvN, lvP, lvG, lvSess, "ASIA H", asiaHi, 1)
+    f_add(lvN, lvP, lvG, lvSess, "ASIA L", asiaLo, 1)
+    f_add(lvN, lvP, lvG, lvSess, "LDN H", lonHi, 1)
+    f_add(lvN, lvP, lvG, lvSess, "LDN L", lonLo, 1)
+    f_add(lvN, lvP, lvG, lvOpens, "15:00 O", o1500, 1)
+    f_add(lvN, lvP, lvG, lvWeek, "PWO", pwo_v, 1)
+    f_add(lvN, lvP, lvG, lvMonth, "PMO", pmo_v, 1)
+    f_add(lvN, lvP, lvG, lvIB, "IBH", ibHi, 1)
+    f_add(lvN, lvP, lvG, lvIB, "IBL", ibLo, 1)
+
+    // ---- targets on the reclaim side (from the reclaim line or price, whichever is further along)
+    float tFrom = D == 1 ? math.max(close, nz(O, close)) : D == -1 ? math.min(close, nz(O, close)) : close
+    [tN, tP] = f_targets(lvN, lvP, tFrom, D)
+    int nT = array.size(tP)
+    float stopP = D == 1 ? eExt - stopTk * syminfo.mintick : D == -1 ? eExt + stopTk * syminfo.mintick : na
+    float leg = na(eExt) or na(O) ? na : math.abs(O - eExt)
+    float past = na(O) ? na : (close - O) * D
+    bool extended = D != 0 and not na(leg) and leg > 0 and past > leg * chaseX
+
+    // ---- drawing geometry
+    int xR = bar_index + offR
+    int x4 = na(eTS) ? bar_index - 40 : math.max(bar_index - 4900, bar_index - int(math.max(1, (time - eTS) / (chSec * 1000))))
+    bool mob = mobile
+
+    // the nearest N institutional levels (the 4H set and the targets are always drawn)
+    int maxN = mob ? nLvMob : nLvDesk
+    int sz = array.size(lvP)
+    // label de-overlap: labels closer than this share one plate
+    float gapPx = math.max(syminfo.mintick * 4, nz(atrC) * (mob ? 0.45 : 0.3))
+    lblP = array.new_float()
+    lblT = array.new_string()
+    lblC = array.new_color()
+    if sz > 0
+        for j = 0 to sz - 1
+            float pj = array.get(lvP, j)
+            string nj = array.get(lvN, j)
+            int tier = array.get(lvG, j)
+            bool isT = false
+            int tIdx = -1
+            if nT > 0
+                for q = 0 to nT - 1
+                    if array.get(tP, q) == pj
+                        isT := true
+                        tIdx := q
+            int rk = 0
+            for q = 0 to sz - 1
+                if q != j and math.abs(array.get(lvP, q) - close) < math.abs(pj - close)
+                    rk += 1
+            if isT or rk < maxN
+                color lc = isT ? (D == 1 ? bullCol : bearCol) : tier == 3 ? #b388ff : tier == 2 ? #ffc53d : #4dd9e8
+                array.push(lns, line.new(math.max(0, bar_index - 120), pj, xR, pj, color = color.new(lc, isT ? 0 : 25), width = isT or tier == 3 ? 2 : 1, style = isT ? line.style_dashed : tier == 1 ? line.style_dotted : line.style_solid))
+                string tx = (isT ? "T" + str.tostring(tIdx + 1) + " · " : "") + nj + (nameOnly ? "" : " " + f_px(pj))
+                array.push(lblP, pj)
+                array.push(lblT, tx)
+                array.push(lblC, lc)
+
+    // the reclaim line (4H open), the extreme zone and the stop
+    if have
+        color oc = ePh >= 3 and ePh <= 5 ? (D == 1 ? bullCol : bearCol) : color.white
+        array.push(lns, line.new(x4, O, xR, O, color = oc, width = 3))
+        array.push(lblP, O)
+        array.push(lblT, "4H OPEN · RECLAIM LINE" + (nameOnly ? "" : " " + f_px(O)))
+        array.push(lblC, oc)
+        if zoneOn and D != 0 and not na(eZE)
+            array.push(bxs, box.new(x4, math.max(eExt, eZE), xR, math.min(eExt, eZE), border_color = color.new(C_EXT, 40), border_width = 1, bgcolor = color.new(C_EXT, eZ == 1 and ePh == 6 ? 70 : 85)))
+            array.push(lblP, eExt)
+            array.push(lblT, "EXTREME ZONE" + (nameOnly ? "" : " " + f_px(eExt)))
+            array.push(lblC, C_EXT)
+        if D != 0 and ePh >= 3 and ePh <= 5 and not na(stopP)
+            array.push(lns, line.new(x4, stopP, xR, stopP, color = color.new(C_NO, 10), width = 1, style = line.style_dotted))
+
+    // merge labels that would overlap, then draw one plate per group (sorted by price)
+    int nl = array.size(lblP)
+    if nl > 0
+        idx = array.sort_indices(lblP, order.descending)
+        float gP = na
+        string gT = ""
+        color gC = color.white
+        for q = 0 to nl - 1
+            int i = array.get(idx, q)
+            float pi = array.get(lblP, i)
+            if na(gP)
+                gP := pi
+                gT := array.get(lblT, i)
+                gC := array.get(lblC, i)
+            else if math.abs(gP - pi) < gapPx
+                gT := gT + "\n" + array.get(lblT, i)
+            else
+                array.push(lbs, label.new(xR, gP, gT, style = label.style_label_left, color = color.new(C_BG, 10), textcolor = gC, size = LSZ, textalign = text.align_left))
+                gP := pi
+                gT := array.get(lblT, i)
+                gC := array.get(lblC, i)
+        if not na(gP)
+            array.push(lbs, label.new(xR, gP, gT, style = label.style_label_left, color = color.new(C_BG, 10), textcolor = gC, size = LSZ, textalign = text.align_left))
+
+    // ---- ACTION: one plain answer
+    string side = D == 1 ? "LONG" : D == -1 ? "SHORT" : ""
+    string arrow = D == 1 ? "▲" : D == -1 ? "▼" : ""
+    string beyondW = D == 1 ? "above" : "below"
+    string t1 = nT > 0 ? array.get(tN, 0) + " " + f_px(array.get(tP, 0)) : "no level"
+    bool engAgainst = eEng != 0 and eEng == -D
+    string act = ""
+    color actC = C_TXT
+    if not have
+        act := "WAIT · loading the 4H"
+    else if engAgainst
+        act := "REVERSAL · 4H engulfing " + (eEng == 1 ? "▲" : "▼") + " · no " + side
+        actC := eEng == 1 ? bullCol : bearCol
+    else if ePh == 1
+        act := "WAIT · let the extreme form"
+        actC := C_DIM
+    else if ePh == 2
+        act := eDrv == 1 ? "DRIVE · not a setup" : "WAIT · 5m close " + beyondW + " " + f_px(O)
+        actC := eDrv == 1 ? C_NO : C_EXT
+    else if ePh == 3
+        act := "ARMED " + side + " · 5m close " + beyondW + " " + f_px(eRcl)
+        actC := C_RCL
+    else if ePh == 4
+        act := extended ? "EXTENDED · don't chase" : (eCont == 1 ? "CONTINUATION " : "EXPANSION ") + side + " → " + t1
+        actC := extended ? C_RT : D == 1 ? bullCol : bearCol
+    else if ePh == 5
+        act := "RETEST · holding " + f_px(O) + " · wait for 5m close " + beyondW + " " + f_px(eRt)
+        actC := C_RT
+    else if ePh == 6
+        act := eZ == 1 ? "NO TRADE · back in the extreme zone" : "NO TRADE · reclaim lost"
+        actC := C_NO
+    if mob
+        // shorter wording for the phone
+        act := not have ? "WAIT · loading" : engAgainst ? "REVERSAL · 4H ENGULF " + (eEng == 1 ? "▲" : "▼") : ePh == 1 ? "WAIT · extreme forming" : ePh == 2 ? (eDrv == 1 ? "DRIVE · not a setup" : "WAIT · 5m close " + arrow + " " + f_px(O)) : ePh == 3 ? "ARMED " + side + " · 5m close " + arrow + " " + f_px(eRcl) : ePh == 4 ? (extended ? "EXTENDED · don't chase" : (eCont == 1 ? "CONT " : "GO ") + side + " → " + (nT > 0 ? array.get(tN, 0) : "no level")) : ePh == 5 ? "RETEST · hold " + f_px(O) : ePh == 6 ? (eZ == 1 ? "NO TRADE · extreme zone" : "NO TRADE · reclaim lost") : "—"
+
+    // ---- rows
+    string head = have ? f_phName(ePh) + (D != 0 and ePh >= 2 ? " " + arrow : "") + (eNR > 1 and ePh >= 3 and ePh <= 5 ? " ×" + str.tostring(eNR) : "") : "RECLAIM DESK"
+    color headBg = have ? color.new(phCol, 20) : color.new(C_OPEN, 20)
+    table.cell(dash, 0, 0, (mob ? "" : "RECLAIM DESK 2.0 · ") + "4H " + head, text_color = color.white, text_halign = text.align_center, text_size = TSZ, bgcolor = headBg)
+    table.merge_cells(dash, 0, 0, 1, 0)
+    f_cell(1, mob ? "NOW" : "ACTION", act, actC, color.new(actC, 82))
+    float dO = na(O) ? na : close - O
+    f_cell(2, mob ? "OPEN" : "RECLAIM LINE", f_px(O) + " (" + f_pts(dO) + ")", C_TXT, C_BG)
+    string tRow1 = nT > 0 ? array.get(tN, 0) + " " + f_px(array.get(tP, 0)) + " (" + f_pts(array.get(tP, 0) - close) + ")" : (D == 0 ? "after the extreme" : "no level")
+    f_cell(3, mob ? "T1" : "TARGET 1", tRow1, D == 1 ? bullCol : D == -1 ? bearCol : C_DIM, C_BG)
+    string tRow2 = nT > 1 ? array.get(tN, 1) + " " + f_px(array.get(tP, 1)) + (nT > 2 ? (mob ? "\n" : " · ") + array.get(tN, 2) + " " + f_px(array.get(tP, 2)) : "") : "—"
+    f_cell(4, mob ? "T2 · T3" : "NEXT", tRow2, C_TXT, C_BG)
+    float riskPts = na(stopP) ? na : math.abs(close - stopP)
+    float rr = nT > 0 and not na(riskPts) and riskPts > 0 ? math.abs(array.get(tP, 0) - close) / riskPts : na
+    string stopTxt = na(stopP) ? "—" : mob ? f_px(stopP) + (na(rr) ? "" : " · " + str.tostring(rr, "0.0") + "R") : f_px(stopP) + " (" + str.tostring(riskPts, "0.0") + " pts)" + (na(rr) ? "" : " · " + str.tostring(rr, "0.0") + "R to T1")
+    f_cell(5, mob ? "STOP" : "STOP · R", stopTxt, C_TXT, C_BG)
+    string p4d = na(epO) ? "—" : epC > epO ? "P4H ▲" : epC < epO ? "P4H ▼" : "P4H ="
+    string tpl = D == 1 ? "LOW FIRST" : D == -1 ? "HIGH FIRST" : "—"
+    string engT = eEng == 1 ? " · ENGULF ▲" : eEng == -1 ? " · ENGULF ▼" : ""
+    f_cell(6, "4H", tpl + " · " + p4d + engT + (eDrv == 1 ? " · DRIVE" : ""), eEng != 0 ? (eEng == 1 ? bullCol : bearCol) : C_TXT, C_BG)
+    int r = 7
+    if pOn
+        string rt = f_runTxt("15m", 900, r15a, r15d)
+        string r2 = f_runTxt("30m", 1800, r30a, r30d)
+        string r3 = f_runTxt("1H", 3600, r60a, r60d)
+        string r4 = f_runTxt("4H", 14400, r4a, r4d)
+        string all = ""
+        for s in array.from(rt, r2, r3, r4)
+            if s != ""
+                all := all == "" ? s : all + (mob ? "\n" : " · ") + s
+        f_cell(r, mob ? "3 ROW" : "3 IN A ROW", all == "" ? "none" : all, C_TXT, C_BG)
+        r += 1
+    float tEnd = na(eTS) ? na : float(eTS) + 14400000.0
+    string clk = na(tEnd) ? "—" : (mob ? "" : "closes in ") + f_hm(tEnd - timenow) + (na(ePhT) ? "" : (mob ? " · in phase " : " · phase ") + f_hm(timenow - ePhT))
+    f_cell(r, mob ? "4H ENDS" : "4H CLOCK", clk, C_DIM, C_BG)
+    r += 1
+    if not mob
+        f_cell(r, "P4H", "H " + f_px(epH) + " · L " + f_px(epL) + " · body " + f_px(p4BB) + "–" + f_px(p4BT), C_DIM, C_BG)
+        r += 1
+        f_cell(r, "COLORS", "OPEN · EXTREME · RECLAIM · EXPANSION · RETEST · NO TRADE", C_DIM, C_BG)
+
+    // ---- alerts on confirmed transitions (real-time only)
+    if barstate.isrealtime and have
+        if alPh and lastAlPh != -1 and ePh != lastAlPh
+            alert(syminfo.ticker + " 4H " + f_phName(ePh) + (D != 0 ? " " + arrow : "") + " · " + act + " · price " + f_px(close), alert.freq_once_per_bar)
+        if alEng and eEng != 0 and eEng != lastAlEng
+            alert(syminfo.ticker + " 4H ENGULFING the previous 4H " + (eEng == 1 ? "▲" : "▼") + " · price " + f_px(close), alert.freq_once_per_bar)
+    lastAlPh := ePh
+    lastAlEng := eEng
