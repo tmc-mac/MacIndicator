@@ -1,5 +1,6 @@
 //@version=5
 // 4H LIVE MODEL v4.0.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.0.4: the phone RISK row is now WATCH (nearest level, name, price, distance).
 // v4.0.3: four background colors (EXTREME orange, RECLAIM blue, EXPANSION green/red, CHOP gray), LONG / SHORT / WAIT decision bar, see-through dashboard.
 // v4.0: v4.0 adds: background color by 4H phase (OPEN / EXTREME / RECLAIM on a 5m close / EXPANSION),
 // the P4H body close level, T1 / T2 targets on the reclaim side, the 4H extreme zone, and one 4H NOW row for retest-continuation, back-in-the-extreme-zone (no trade) and engulf reversal.
@@ -1301,7 +1302,17 @@ if barstate.islast
             table.cell(dash, 0, 0, decM, text_color = color.white, text_halign = text.align_center, text_size = size.tiny, bgcolor = decBg)
             string tgM = not rTrade or rDir == 0 ? "—" : (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : " · " + rT2n + " " + f_px(rT2p))
             f_row(1, "T1 · T2", tgM, rDir == 1 ? bullCol : rDir == -1 ? bearCol : dashTxt)
-            f_row(2, "RISK", riskM, enter ? gateCol : dashTxt)
+            // WATCH (Mac 11/25, replaces RISK): the level nearest to price, either side, with its distance
+            string wN = ""
+            float wP = na
+            if array.size(lvP) > 0
+                for j = 0 to array.size(lvP) - 1
+                    float pj = array.get(lvP, j)
+                    if na(wP) or math.abs(pj - close) < math.abs(wP - close)
+                        wP := pj
+                        wN := array.get(lvN, j)
+            string wTxt = na(wP) ? "—" : wN + " " + f_px(wP) + " (" + (wP >= close ? "+" : "") + str.tostring(wP - close, "0.00") + ")"
+            f_row(2, "WATCH", wTxt, #ffc53d)
             f_row(3, "4H CLOSE", cdTxt, dashTxt)
         else
             f_rowBg(1, "ENTRY", gateTxt, gateCol, gateBg)
