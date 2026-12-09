@@ -1,5 +1,6 @@
 //@version=5
 // 4H LIVE MODEL v4.0.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.0.5: stage names are back on the line-chart labels on mobile (no prices).
 // v4.0.4: the phone RISK row is now WATCH (nearest level, name, price, distance).
 // v4.0.3: four background colors (EXTREME orange, RECLAIM blue, EXPANSION green/red, CHOP gray), LONG / SHORT / WAIT decision bar, see-through dashboard.
 // v4.0: v4.0 adds: background color by 4H phase (OPEN / EXTREME / RECLAIM on a 5m close / EXPANSION),
@@ -1010,26 +1011,26 @@ if barstate.islast
         int xR = x0 + 3 * eStep
         int xX = x0 + 4 * eStep
         string tagSty = pathLblS == "Right" ? label.style_label_left : label.style_label_right
-        array.push(lbs, label.new(x0, open, mobile ? "" : tfTxt + " CANDLE", style = label.style_label_right, color = clear, textcolor = pathCol, size = lblSz))
+        array.push(lbs, label.new(x0, open, tfTxt + " CANDLE", style = label.style_label_right, color = clear, textcolor = pathCol, size = lblSz))
         array.push(lns, line.new(x0, open, xO, open, color = pathCol, width = pathW))
         int curX = xO
         float curY = open
         if bSide == 0
-            array.push(lbs, label.new(xO, open, mobile ? "1 ◀" : "1 OPEN ◀  waiting for the extreme", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
+            array.push(lbs, label.new(xO, open, mobile ? "1 OPEN ◀" : "1 OPEN ◀  waiting for the extreme", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
         else
-            array.push(lbs, label.new(xO, open, mobile ? "1" : "1 OPEN", style = label.style_label_down, color = clear, textcolor = chart.fg_color, size = lblSz))
+            array.push(lbs, label.new(xO, open, "1 OPEN", style = label.style_label_down, color = clear, textcolor = chart.fg_color, size = lblSz))
             array.push(lns, line.new(xO, open, xE, bExtP, color = pathCol, width = pathW))
             bool atExt = not bRF and not bLost
             string extLbl = bDrive ? "2 DRIVE " + (bDrvDir == 1 ? "▲ " : "▼ ") + f_px(bExtP) : "2 EXTREME " + f_px(bExtP)
             color extCol = bDrive ? (bDrvDir == 1 ? bullCol : bearCol) : atExt ? pathCol : chart.fg_color
-            array.push(lbs, label.new(xE, bExtP, (mobile ? "2" : extLbl) + (atExt ? " ◀" : ""), style = tagSty, color = clear, textcolor = extCol, size = lblSz))
+            array.push(lbs, label.new(xE, bExtP, (mobile ? (bDrive ? "2 DRIVE" : "2 EXTREME") : extLbl) + (atExt ? " ◀" : ""), style = tagSty, color = clear, textcolor = extCol, size = lblSz))
             if atExt
                 curX := xE
                 curY := bExtP
             else
                 array.push(lns, line.new(xE, bExtP, xR, open, color = pathCol, width = pathW))
                 bool atRcl = bStage == 3 and not bLost
-                array.push(lbs, label.new(xR, open, (mobile ? "3" : "3 RECLAIM") + (mobile ? "" : bRCount > 1 ? " ×" + str.tostring(bRCount) : "") + (atRcl ? (mobile ? " ◀" : bNow == 3 ? " · RETEST ◀" : " · HOLDING ◀") : ""), style = tagSty, color = clear, textcolor = atRcl ? pathCol : chart.fg_color, size = lblSz))
+                array.push(lbs, label.new(xR, open, "3 RECLAIM" + (mobile ? "" : bRCount > 1 ? " ×" + str.tostring(bRCount) : "") + (atRcl ? (bNow == 3 ? " · RETEST ◀" : " · HOLDING ◀") : ""), style = tagSty, color = clear, textcolor = atRcl ? pathCol : chart.fg_color, size = lblSz))
                 if bLost
                     array.push(lns, line.new(xR, open, xX, close, color = lostCol, width = pathW, style = line.style_dashed))
                     array.push(lbs, label.new(xX, close, mobile ? "LOST ◀" : "RECLAIM LOST ◀", style = tagSty, color = clear, textcolor = lostCol, size = lblSz))
@@ -1038,12 +1039,12 @@ if barstate.islast
                 else if bStage >= 4
                     // the expansion leg goes to the new prices the candle visited; the live price is marked after it
                     array.push(lns, line.new(xR, open, xX, bPeak, color = pathCol, width = pathW))
-                    array.push(lbs, label.new(xX, bPeak, (mobile ? "4" : "4 EXPANSION " + f_px(bPeak)) + (bNow == 1 ? " ◀" : ""), style = tagSty, color = clear, textcolor = bNow == 1 ? pathCol : chart.fg_color, size = lblSz))
+                    array.push(lbs, label.new(xX, bPeak, (mobile ? "4 EXPANSION" : "4 EXPANSION " + f_px(bPeak)) + (bNow == 1 ? " ◀" : ""), style = tagSty, color = clear, textcolor = bNow == 1 ? pathCol : chart.fg_color, size = lblSz))
                     curX := xX
                     curY := bPeak
                     if bNow != 1
                         array.push(lns, line.new(xX, bPeak, xX + eStep, close, color = pathCol, width = 1, style = line.style_dotted))
-                        array.push(lbs, label.new(xX + eStep, close, (mobile ? (bNow == 3 ? "RT" : "·") : bNow == 3 ? "RETEST" : "CONSOLIDATING") + " ◀", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
+                        array.push(lbs, label.new(xX + eStep, close, (mobile ? (bNow == 3 ? "RETEST" : "CHOP") : bNow == 3 ? "RETEST" : "CONSOLIDATING") + " ◀", style = tagSty, color = clear, textcolor = pathCol, size = lblSz))
                         curX := xX + eStep
                         curY := close
                 else
