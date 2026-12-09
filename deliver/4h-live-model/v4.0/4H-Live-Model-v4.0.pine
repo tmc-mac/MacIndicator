@@ -1,5 +1,6 @@
 //@version=5
-// 4H LIVE MODEL v4.0.2 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// 4H LIVE MODEL v4.0.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.0.3: four background colors (EXTREME orange, RECLAIM blue, EXPANSION green/red, CHOP gray), LONG / SHORT / WAIT decision bar, see-through dashboard.
 // v4.0: v4.0 adds: background color by 4H phase (OPEN / EXTREME / RECLAIM on a 5m close / EXPANSION),
 // the P4H body close level, T1 / T2 targets on the reclaim side, the 4H extreme zone, and one 4H NOW row for retest-continuation, back-in-the-extreme-zone (no trade) and engulf reversal.
 // v3.3 header: + your Levels PRO v2.4.2 levels, AT LEVEL, WAIT/ARMED/GO plan with risk: side candles + levels + dashboard = 4H; path line = the chart-timeframe candle (Mac 11/22)
@@ -531,7 +532,7 @@ if barstate.isconfirmed and inSess
 
 // ================= v4.0: 4H PHASES FROM CLOSED 5m CANDLES (background, extreme zone, targets, 4H NOW row) =================
 grpRc = "v4.0 Reclaim phases"
-rcBgOn   = input.bool(true, "Background color only while your side is live: light = RECLAIM, full = EXPANSION / RETEST", group = grpRc)
+rcBgOn   = input.bool(true, "Background by 4H state: EXTREME orange · RECLAIM blue · EXPANSION green/red · CHOP gray", group = grpRc)
 rcBgTr   = input.int(86, "Background transparency (higher = fainter)", minval = 60, maxval = 97, group = grpRc)
 rcZoneOn = input.bool(true, "Draw the 4H extreme zone", group = grpRc)
 rcTgtOn  = input.bool(true, "Draw T1 / T2 targets on the reclaim side", group = grpRc)
@@ -738,9 +739,15 @@ if not na(t4) and t4 != nz(rTS, -1)
     rEng := 0
     rTS := t4
     rZE := na
-// background: only while the reclaim side is live (RECLAIM light, EXPANSION and its retests full), in the trade color; nothing otherwise
-color rcCol = rPh >= 3 and rPh <= 5 and rEng != -rDir ? (rDir == 1 ? bullCol : bearCol) : na
-bgcolor(rcBgOn and not na(rcCol) ? color.new(rcCol, rPh == 3 ? math.min(rcBgTr + 6, 97) : rcBgTr) : na, title = "4H phase background")
+// background, four states:
+//   EXTREME (orange)   price is making the extreme: wait
+//   RECLAIM (blue)     a 5m candle closed back beyond the open, or price is retesting the open after it: get ready
+//   EXPANSION (green / red)  the body is building in the reclaim direction: long / short is on
+//   CHOP (gray)        no extreme yet, reclaim lost, drive, or the 4H engulfing against your side: wait
+bool rcAgainst = rEng != 0 and rEng == -rDir
+int rcState = rPh == 0 ? 0 : rcAgainst or rPh == 1 or rPh == 6 or rDrv == 1 ? 4 : rPh == 2 ? 1 : rPh == 3 or rPh == 5 ? 2 : rPh == 4 ? 3 : 0
+color rcCol = rcState == 1 ? #ff9800 : rcState == 2 ? #2962ff : rcState == 3 ? (rDir == 1 ? bullCol : bearCol) : rcState == 4 ? #78909c : na
+bgcolor(rcBgOn and not na(rcCol) ? color.new(rcCol, rcBgTr) : na, title = "4H state background")
 
 // ================= DRAWING =================
 var plY = array.new_float()
@@ -749,7 +756,7 @@ var bxs = array.new<box>()
 var lns = array.new<line>()
 var lbs = array.new<label>()
 var stageNames = array.from("OPEN", "EXTREME", "RECLAIM", "EXPANSION")
-var table dash = showDash ? table.new(f_pos(mobile ? mobPosS : dashPosS), 2, 32, bgcolor = dashBg, frame_color = color.new(color.gray, 60), frame_width = 1, border_color = color.new(color.gray, 80), border_width = 1) : na
+var table dash = showDash ? table.new(f_pos(mobile ? mobPosS : dashPosS), 2, 32, bgcolor = color.new(dashBg, mobile ? 35 : 0), frame_color = color.new(color.gray, 60), frame_width = 1, border_color = color.new(color.gray, 80), border_width = 1) : na
 var color clear = color.new(color.black, 100)
 
 f_clear() =>
@@ -1287,8 +1294,10 @@ if barstate.islast
         if mobile
             // v4.0.2 phone dashboard: 4 rows. Row 0 (header) = the one decision; then targets, risk, time left.
             bool tooFar = g3 and not g5 and not enter
-            string decM = enter ? "ENTER " + dirG + " → " + (na(rT1p) ? "no level" : rT1n) : rNowM + (tooFar and (rPh == 4 or rPh == 5) ? " · don't chase" : "")
-            color decBg = enter ? color.new(Dg == 1 ? bullCol : bearCol, 25) : rPh >= 3 and rPh <= 5 and not rEngAg ? color.new(rDir == 1 ? bullCol : bearCol, 45) : rPh == 2 ? color.new(#ff9800, 55) : color.new(#455a64, 30)
+            string rL = rDir == 1 ? "LONG ▲" : "SHORT ▼"
+            string rCmp = rDir == 1 ? " > " : " < "
+            string decM = enter ? "ENTER " + rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rcState == 3 ? (tooFar ? "WAIT · don't chase · retest " + f_px(open) : rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p))) : rcState == 2 ? (rPh == 5 ? "WAIT · retest · " + rL + " on " + confTF + " close" + rCmp + f_px(rRt) : "WAIT · " + rL + " on " + confTF + " close" + rCmp + f_px(rRcl)) : rcState == 1 ? "WAIT · extreme forming · reclaim" + rCmp + f_px(rO) : rEngAg ? "WAIT · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · reversal" : rDrv == 1 ? "WAIT · drive, not a setup" : rPh == 6 ? (rZ == 1 ? "WAIT · chop · back in the extreme" : "WAIT · chop · reclaim lost") : "WAIT · 4H just opened"
+            color decBg = enter or (rcState == 3 and not tooFar) ? color.new(rDir == 1 ? bullCol : bearCol, 25) : rcState == 2 ? color.new(#2962ff, 35) : rcState == 1 ? color.new(#ff9800, 45) : color.new(#546e7a, 35)
             table.cell(dash, 0, 0, decM, text_color = color.white, text_halign = text.align_center, text_size = size.tiny, bgcolor = decBg)
             string tgM = not rTrade or rDir == 0 ? "—" : (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : " · " + rT2n + " " + f_px(rT2p))
             f_row(1, "T1 · T2", tgM, rDir == 1 ? bullCol : rDir == -1 ? bearCol : dashTxt)
