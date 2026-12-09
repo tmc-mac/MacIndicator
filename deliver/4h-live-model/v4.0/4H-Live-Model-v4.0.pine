@@ -1,5 +1,6 @@
 //@version=5
 // 4H LIVE MODEL v4.0.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.0.6: T2 at least a third of a candle past T1, targets marked on the level's own label, '4H ends <15m' warning.
 // v4.0.5: stage names are back on the line-chart labels on mobile (no prices).
 // v4.0.4: the phone RISK row is now WATCH (nearest level, name, price, distance).
 // v4.0.3: four background colors (EXTREME orange, RECLAIM blue, EXPANSION green/red, CHOP gray), LONG / SHORT / WAIT decision bar, see-through dashboard.
@@ -782,6 +783,8 @@ f_candle(int cx, int hw, float o, float h, float l, float c, int bodyTr, int wic
 
 // v4.0.2: price labels closer than plGap share one plate (the later name is added under the first)
 float plGap = math.max(syminfo.mintick * 4, nz(ta.atr(14)) * (mobile ? 0.5 : 0.3))
+// v4.0.6: T2 must sit at least this far past T1 (a third of a normal candle's range, at least 8 ticks)
+float tgtSep = math.max(syminfo.mintick * 8, nz(ta.atr(14)) * 0.35)
 f_plate(int x, float y, string txt, string sty, color bg, color tc) =>
     bool merged = false
     int n = array.size(plY)
@@ -796,6 +799,21 @@ f_plate(int x, float y, string txt, string sty, color bg, color tc) =>
         array.push(lbs, lb)
         array.push(plY, y)
         array.push(plL, lb)
+
+// v4.0.6: mark a target on the level's own plate (T1 · PDH ...) instead of drawing a second copy of it
+f_tag(int x, float y, string tag, string full, color bg) =>
+    bool done = false
+    int n = array.size(plY)
+    if n > 0
+        for j = 0 to n - 1
+            if not done and math.abs(array.get(plY, j) - y) <= syminfo.mintick * 2
+                label lb = array.get(plL, j)
+                label.set_text(lb, tag + " · " + label.get_text(lb))
+                label.set_color(lb, bg)
+                label.set_textcolor(lb, color.white)
+                done := true
+    if not done
+        f_plate(x, y, tag + " " + full, label.style_label_left, bg, color.white)
 
 f_level(int x1, int x2, float y, color col, string sty, int w, string txt) =>
     if not na(y)
@@ -1124,7 +1142,7 @@ if barstate.islast
     bool rTrade = rPh >= 2 and rPh <= 5 and not rEngAg and rDrv == 0
     float rFrom = rDir == 1 ? math.max(close, nz(rO, close)) : math.min(close, nz(rO, close))
     [rT1n, rT1p] = f_tgtLv(lvN, lvP, rFrom, rDir)
-    [rT2n, rT2p] = f_tgtLv(lvN, lvP, rT1p, rDir)
+    [rT2n, rT2p] = f_tgtLv(lvN, lvP, na(rT1p) ? na : rT1p + rDir * math.max(0.0, tgtSep - syminfo.mintick * 4), rDir)
     string rArw = rDir == 1 ? "▲" : rDir == -1 ? "▼" : ""
     string rSide = rDir == 1 ? "above " : "below "
     string rNowTxt = rEngAg ? "REVERSAL · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · no trade" : rPh == 1 ? "OPEN · wait for the extreme" : rPh == 2 ? (rDrv == 1 ? "DRIVE " + (rDir == 1 ? "▼" : "▲") + " · not a setup" : "EXTREME · wait: " + confTF + " close " + rSide + f_px(rO)) : rPh == 3 ? "RECLAIM " + rArw + (rNR > 1 ? " ×" + str.tostring(rNR) : "") + " · expansion " + rSide + f_px(rRcl) : rPh == 4 ? (rCont == 1 ? "CONTINUATION " : "EXPANSION ") + rArw + " → T1 " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rPh == 5 ? "RETEST " + rArw + " · holding " + f_px(rO) + " · continues " + rSide + f_px(rRt) : rPh == 6 ? (rZ == 1 ? "NO TRADE · back in the extreme zone" : "NO TRADE · reclaim lost") : "—"
@@ -1137,10 +1155,10 @@ if barstate.islast
         int tx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
         if not na(rT1p)
             array.push(lns, line.new(tx1, rT1p, tx2, rT1p, color = rDir == 1 ? bullCol : bearCol, width = 2, style = line.style_dashed))
-            f_plate(tx2, rT1p, "T1 " + rT1n + " " + f_px(rT1p), label.style_label_left, rDir == 1 ? bullCol : bearCol, color.white)
+            f_tag(tx2, rT1p, "T1", rT1n + " " + f_px(rT1p), rDir == 1 ? bullCol : bearCol)
         if not na(rT2p)
             array.push(lns, line.new(tx1, rT2p, tx2, rT2p, color = color.new(rDir == 1 ? bullCol : bearCol, 40), width = 1, style = line.style_dashed))
-            f_plate(tx2, rT2p, "T2 " + rT2n + " " + f_px(rT2p), label.style_label_left, color.new(rDir == 1 ? bullCol : bearCol, 40), color.white)
+            f_tag(tx2, rT2p, "T2", rT2n + " " + f_px(rT2p), color.new(rDir == 1 ? bullCol : bearCol, 40))
     if rcZoneOn and rDir != 0 and not na(rO) and not na(rExt)
         int zx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
         array.push(bxs, box.new(zx1, math.max(rExt, rO), bar_index + rightOff, math.min(rExt, rO), border_color = color.new(#ff9800, 40), border_width = 1, bgcolor = color.new(#ff9800, rPh == 6 and rZ == 1 ? 70 : 88), text = "4H EXTREME ZONE", text_color = #ff9800, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
@@ -1299,6 +1317,9 @@ if barstate.islast
             string rL = rDir == 1 ? "LONG ▲" : "SHORT ▼"
             string rCmp = rDir == 1 ? " > " : " < "
             string decM = enter ? "ENTER " + rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rcState == 3 ? (tooFar ? "WAIT · don't chase · retest " + f_px(open) : rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p))) : rcState == 2 ? (rPh == 5 ? "WAIT · retest · " + rL + " on " + confTF + " close" + rCmp + f_px(rRt) : "WAIT · " + rL + " on " + confTF + " close" + rCmp + f_px(rRcl)) : rcState == 1 ? "WAIT · extreme forming · reclaim" + rCmp + f_px(rO) : rEngAg ? "WAIT · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · reversal" : rDrv == 1 ? "WAIT · drive, not a setup" : rPh == 6 ? (rZ == 1 ? "WAIT · chop · back in the extreme" : "WAIT · chop · reclaim lost") : "WAIT · 4H just opened"
+            float minsLeft = (tCl - timenow) / 60000.0
+            if minsLeft < 15 and minsLeft > 0 and (rcState == 2 or rcState == 3)
+                decM := decM + " · 4H ends <15m"
             color decBg = enter or (rcState == 3 and not tooFar) ? color.new(rDir == 1 ? bullCol : bearCol, 25) : rcState == 2 ? color.new(#2962ff, 35) : rcState == 1 ? color.new(#ff9800, 45) : color.new(#546e7a, 35)
             table.cell(dash, 0, 0, decM, text_color = color.white, text_halign = text.align_center, text_size = size.tiny, bgcolor = decBg)
             string tgM = not rTrade or rDir == 0 ? "—" : (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : " · " + rT2n + " " + f_px(rT2p))
