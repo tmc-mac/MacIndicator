@@ -18,7 +18,7 @@ The phase is read only from closed 5-minute candles, so a color never appears an
 | Cyan | RECLAIM | A 5m candle CLOSED back beyond the open: control shifted | Armed: wait for the expansion close |
 | Green / red | EXPANSION | A 5m candle closed past the reclaim candle's high (bullish) or low (bearish) | The trade: into T1, T2, T3 |
 | Yellow | RETEST | After the reclaim, price came back to the open and 5m candles still close on your side | Wait for the CONTINUATION close (past the retest's high or low) |
-| Gray | NO TRADE | A 5m candle closed back through the open; darker gray means price is back in the extreme zone | No valid trade. A new extreme resets to EXTREME |
+| Violet | NO TRADE | A 5m candle closed back through the open; stronger violet means price is back in the extreme zone | No valid trade. A new extreme resets to EXTREME |
 
 The dashboard also reads two more states:
 - **DRIVE**: the extreme runs through the previous 4H's far side with no reclaim. This is not a setup.
@@ -36,7 +36,7 @@ The dashboard also reads two more states:
 - Labels that would overlap share one plate.
 
 ## Dashboard rows (mobile)
-ACTION · RECLAIM LINE · TARGET 1 · NEXT (T2, T3) · STOP · R · 4H (template, P4H, engulf) · 3 IN A ROW (only runs from the last 4 candles, only for timeframes at or above the chart) · 4H CLOCK.
+NOW (what to do) · LINE (4H open and distance) · T1 · NEXT (T2, T3) · STOP (with R to T1, shown only after the reclaim) · 4H (low/high first, P4H direction, engulf) · 3 ROW (runs from the last 4 candles, only for timeframes at or above the chart) · CLOCK (time to the 4H close · time in this phase). Targets read "—" when there is no valid trade.
 
 ## Settings worth knowing
 - Retest zone: 5 points around the open.
@@ -45,3 +45,15 @@ ACTION · RECLAIM LINE · TARGET 1 · NEXT (T2, T3) · STOP · R · 4H (template
 - Stop buffer: 4 ticks.
 
 Education and decision support only. The indicator describes what price did; it does not predict.
+
+## Checks run (12/09)
+- Compile on TradingView (Pine v6): 0 errors, 0 warnings.
+- Engine on real MNQ 15m data, 120 bars: the 4H open and the previous 4H high match TradingView's own 4H values on every bar.
+- Engine on 1H and 1m: no runtime errors. On 1m, every value comes from a 5m candle that has already closed (close time at or before the bar).
+- Full script on 15m: the dashboard and drawing block ran to the end with 19 levels, 3 targets, 7 lines and 6 labels. It read NO TRADE · reclaim lost, with the 4H closing in 1h49.
+- An independent code and UI review found 6 MUST items: retest detection, engulf tolerance, the 3-hour 4H clock, header contrast, the stale state in the first 5 minutes of a new 4H, and the reclaim line on the light theme. All 6 are fixed, along with most SHOULD items.
+
+## Not checked yet (needs your phone)
+- The pixel width of the dashboard and the label plates on the iPhone 14 Plus.
+- How the background tints look on your chart theme.
+- Live-tick behavior and alerts during a session.
