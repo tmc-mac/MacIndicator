@@ -1,5 +1,7 @@
 //@version=5
-// 4H LIVE MODEL v4.0.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// 4H LIVE MODEL v4.1 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.1: the 4H TREND sets the extreme side (Mac 12/10). It flips only on an engulf of the previous 4H the opposite way;
+// a close with the trend at the open is not an extreme. The phone shows the trend beside the 4H close.
 // v4.0.9: the reversal zone stays anchored at the confirmation level; SELL / BUY RETEST line at the last broken level; 'N levels in / late' count.
 // v4.0.8: REVERSAL state: a 4H engulfing the previous 4H (or driving through it) trades in the drive direction, with sell / buy
 // retests of the last broken level, targets beyond, a red / green background, and only the small push at the open marked as wrong-side.
@@ -573,11 +575,23 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
     var float lastC = na
     var bool away = false
     var int drvL = 0
+    var int T = 0
     int t4e = time("240")
     int prevPh = ph
     bool nb = not na(t4e) and t4e != nz(tS, -1)
     if nb
         if not na(O)
+            // v4.1 4H TREND (Mac 12/10): it changes only when a 4H candle engulfs the previous 4H body the opposite way;
+            // a continuation or a correction keeps it. Unset (0) until the first engulf, seeded from the first closed candle's color.
+            if not na(pO)
+                float tbt = math.max(pO, pC)
+                float tbb = math.min(pO, pC)
+                if O >= tbt - etol and lastC < tbb
+                    T := -1
+                else if O <= tbb + etol and lastC > tbt
+                    T := 1
+                else if T == 0
+                    T := lastC > O ? 1 : lastC < O ? -1 : 0
             pO := O
             pH := H
             pL := L
@@ -603,8 +617,9 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
     if not na(O)
         float extPrev = ext
         int cs = close > O + tol ? 1 : close < O - tol ? -1 : 0
-        if ph == 1 and cs != 0
-            dir := -cs
+        // v4.1: the extreme is on the side against the 4H trend; a close with the trend first is no extreme yet
+        if ph == 1 and cs != 0 and (T == 0 or cs == -T)
+            dir := T == 0 ? -cs : T
             ph := 2
         if dir != 0
             ext := dir == 1 ? L : H
@@ -618,6 +633,9 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
                         cont := 0
                         away := false
                         drvL := 0
+                    else if T != 0
+                        ph := 1
+                        ext := na
                     else
                         dir := -dir
                         ext := dir == 1 ? L : H
@@ -665,19 +683,19 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
     float bt = math.max(pO, pC)
     float bb = math.min(pO, pC)
     int eng = na(pO) or na(O) ? 0 : O >= bt - etol and close < bb ? -1 : O <= bb + etol and close > bt ? 1 : 0
-    [ph, dir, O, ext, rcl, rtX, nR, phT, cont, inZ, drv, eng, tS, zE, time_close]
+    [ph, dir, O, ext, rcl, rtX, nR, phT, cont, inZ, drv, eng, tS, zE, time_close, T]
 
 f_rcEngC(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol) =>
-    [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14] = f_rcEng(tol, rtz, zp, leg0, etol)
-    [a0[1], a1[1], a2[1], a3[1], a4[1], a5[1], a6[1], a7[1], a8[1], a9[1], a10[1], a11[1], a12[1], a13[1], a14[1]]
+    [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15] = f_rcEng(tol, rtz, zp, leg0, etol)
+    [a0[1], a1[1], a2[1], a3[1], a4[1], a5[1], a6[1], a7[1], a8[1], a9[1], a10[1], a11[1], a12[1], a13[1], a14[1], a15[1]]
 
 string rcTf = confTF == "3m" ? "3" : "5"
 bool rcLtf = chSec >= confSec
 float rcTol = syminfo.mintick
 // chart at or above the confirmation timeframe: the newest CLOSED confirmation candle inside the chart bar
-[xPh, xDir, xO, xExt, xRcl, xRt, xNR, xPhT, xCont, xZ, xDrv, xEng, xTS, xZE, xTc] = request.security_lower_tf(syminfo.tickerid, rcTf, f_rcEng(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick), ignore_invalid_timeframe = true)
+[xPh, xDir, xO, xExt, xRcl, xRt, xNR, xPhT, xCont, xZ, xDrv, xEng, xTS, xZE, xTc, xTr] = request.security_lower_tf(syminfo.tickerid, rcTf, f_rcEng(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick), ignore_invalid_timeframe = true)
 // chart below it: the last closed confirmation candle ([1] with lookahead = confirmed values only)
-[cPh, cDir, cOr, cExt, cRcl, cRt, cNR, cPhT, cCont, cZ, cDrv, cEng, cTS, cZE, cTc] = request.security(syminfo.tickerid, rcTf, f_rcEngC(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick), lookahead = barmerge.lookahead_on)
+[cPh, cDir, cOr, cExt, cRcl, cRt, cNR, cPhT, cCont, cZ, cDrv, cEng, cTS, cZE, cTc, cTr] = request.security(syminfo.tickerid, rcTf, f_rcEngC(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick), lookahead = barmerge.lookahead_on)
 var int rPh = 0
 var int rDir = 0
 var float rO = na
@@ -692,6 +710,7 @@ var int rDrv = 0
 var int rEng = 0
 var int rTS = na
 var float rZE = na
+var int rTr = 0
 if rcLtf
     int rk0 = -1
     int rn = na(xPh) ? 0 : array.size(xPh)
@@ -715,6 +734,7 @@ if rcLtf
         rEng := array.get(xEng, rk0)
         rTS := array.get(xTS, rk0)
         rZE := array.get(xZE, rk0)
+        rTr := array.get(xTr, rk0)
 else
     rPh := nz(cPh)
     rDir := nz(cDir)
@@ -730,6 +750,7 @@ else
     rEng := nz(cEng)
     rTS := cTS
     rZE := cZE
+    rTr := nz(cTr)
 // a new 4H whose first confirmation candle has not closed yet reads OPEN at the new open (not the old 4H)
 if not na(t4) and t4 != nz(rTS, -1)
     rPh := 1
@@ -1389,7 +1410,7 @@ if barstate.islast
                         wN := array.get(lvN, j)
             string wTxt = na(wP) ? "—" : wN + " " + f_px(wP) + " (" + (wP >= close ? "+" : "") + str.tostring(wP - close, "0.00") + ")"
             f_row(2, "WATCH", wTxt, #ffc53d)
-            f_row(3, "4H CLOSE", cdTxt, dashTxt)
+            f_row(3, "4H TREND · CLOSE", (rTr == 1 ? "BULL ▲" : rTr == -1 ? "BEAR ▼" : "—") + " · " + cdTxt, rTr == 1 ? bullCol : rTr == -1 ? bearCol : dashTxt)
         else
             f_rowBg(1, "ENTRY", gateTxt, gateCol, gateBg)
             f_rowBg(2, "4H NOW", rNowTxt, rNowCol, rNowBg)
