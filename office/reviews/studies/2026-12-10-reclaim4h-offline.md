@@ -62,3 +62,18 @@ n=47: 43 Entry A, 5 Entry B.
 - **By session (x13, b, i):** Asia n=9, +$410; London n=14, −$43; NY n=6, +$440. London is still negative.
 - **Direction:** the gain is almost all shorts (n=26, +$893) in a market that fell from about 30,000 to 27,000. Longs: n=6, +$3. It needs an uptrend period before anyone trusts it.
 - **Not yet in this run:** the wick-extreme rule Mac added the same day.
+
+## X-14: trend + wick + late3 (Mac's rule: late = 3+ levels broken since the 4H open), offline estimate
+- 88 raw signals; 69 pass the filters (55 A, 14 B).
+- The wick rule's signals now pass: 16 of 22.
+
+| Stop / management | n | T1 hit | Win | $/trade | Net [95% CI] | Full stops |
+|---|---|---|---|---|---|---|
+| (a) 4H extreme, all out at T1 | 64 | 64% | 66% | +$26.9 | +$1,724 [+77, +3,375] | 4 |
+| (b) reclaim candle, all out at T1 | 64 | 64% | 66% | +$28.8 | +$1,843 [+294, +3,471] | 9 |
+| (b) reclaim candle, half T1 + runner | 62 | 63% | 60% | +$27.3 | +$1,696 [−122, +3,675] | 9 |
+
+- **By session, per trade:** Asia +$45 (n=27), London +$2.8 (18), NY +$30 (16).
+- **By direction:** longs n=17, +$654; shorts n=47, +$1,189.
+- **Wick signals:** n=14, T1 hit 79%, +$525.
+- Still only 11 days in a downtrend.
