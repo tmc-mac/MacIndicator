@@ -1,5 +1,6 @@
 //@version=5
 // 4H LIVE MODEL v4.1 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.1: wick extreme with the trend (a push of 2+ pts against the trend, then a close with it = reclaim); late = 3+ levels in.
 // v4.1: the 4H TREND sets the extreme side (Mac 12/10). It flips only on an engulf of the previous 4H the opposite way;
 // a close with the trend at the open is not an extreme. The phone shows the trend beside the 4H close.
 // v4.0.9: the reversal zone stays anchored at the confirmation level; SELL / BUY RETEST line at the last broken level; 'N levels in / late' count.
@@ -621,6 +622,15 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
         if ph == 1 and cs != 0 and (T == 0 or cs == -T)
             dir := T == 0 ? -cs : T
             ph := 2
+        else if ph == 1 and T != 0 and cs == T and (T == -1 ? H - O : O - L) >= leg0
+            // v4.1 wick extreme (Mac 12/10): price pushed at least leg0 against the trend intrabar, then a 5m candle
+            // closed with the trend: that push was the extreme and this close is the reclaim
+            dir := T
+            ph := 3
+            nR += 1
+            rcl := T == -1 ? low : high
+            away := false
+            cont := 0
         if dir != 0
             ext := dir == 1 ? L : H
             bool newExt = not na(extPrev) and (dir == 1 ? low < extPrev : high > extPrev)
@@ -1388,10 +1398,17 @@ if barstate.islast
         color alCol = side4 == 0 or p4Dir == 0 ? dashTxt : side4 == p4Dir ? modelCol : #ffb300
         if mobile
             // v4.0.2 phone dashboard: 4 rows. Row 0 (header) = the one decision; then targets, risk, time left.
-            bool tooFar = g3 and not g5 and not enter
+            // v4.1 late rule (Mac 12/10): late = 3 or more of your levels broken between the 4H open and price
+            int rLvIn = 0
+            if not na(rO) and rDir != 0 and array.size(lvP) > 0
+                for j = 0 to array.size(lvP) - 1
+                    float pj = array.get(lvP, j)
+                    if (rDir == 1 and pj > rO + syminfo.mintick and pj < close) or (rDir == -1 and pj < rO - syminfo.mintick and pj > close)
+                        rLvIn += 1
+            bool tooFar = rLvIn >= 3 and not enter
             string rL = rDir == 1 ? "LONG ▲" : "SHORT ▼"
             string rCmp = rDir == 1 ? " > " : " < "
-            string decM = rcState == 5 ? rRevTxt + " → " + (na(rT1p) ? "no level" : f_first(rT1n) + " " + f_px(rT1p)) + rvLate : enter ? "ENTER " + rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rcState == 3 ? (tooFar ? "WAIT · don't chase · retest " + f_px(open) : rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p))) : rcState == 2 ? (rPh == 5 ? "WAIT · retest · " + rL + " on " + confTF + " close" + rCmp + f_px(rRt) : "WAIT · " + rL + " on " + confTF + " close" + rCmp + f_px(rRcl)) : rcState == 1 ? "WAIT · extreme forming · reclaim" + rCmp + f_px(rO) : rEngAg ? "WAIT · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · reversal" : rDrv == 1 ? "WAIT · drive, not a setup" : rPh == 6 ? (rZ == 1 ? "WAIT · chop · back in the extreme" : "WAIT · chop · reclaim lost") : "WAIT · 4H just opened"
+            string decM = rcState == 5 ? rRevTxt + " → " + (na(rT1p) ? "no level" : f_first(rT1n) + " " + f_px(rT1p)) + rvLate : enter ? "ENTER " + rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rcState == 3 ? (tooFar ? "WAIT · late (" + str.tostring(rLvIn) + " levels in) · don't chase" : rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p))) : rcState == 2 ? (rPh == 5 ? "WAIT · retest · " + rL + " on " + confTF + " close" + rCmp + f_px(rRt) : "WAIT · " + rL + " on " + confTF + " close" + rCmp + f_px(rRcl)) : rcState == 1 ? "WAIT · extreme forming · reclaim" + rCmp + f_px(rO) : rEngAg ? "WAIT · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · reversal" : rDrv == 1 ? "WAIT · drive, not a setup" : rPh == 6 ? (rZ == 1 ? "WAIT · chop · back in the extreme" : "WAIT · chop · reclaim lost") : "WAIT · 4H just opened"
             float minsLeft = (tCl - timenow) / 60000.0
             if minsLeft < 15 and minsLeft > 0 and (rcState == 2 or rcState == 3)
                 decM := decM + " · 4H ends <15m"
