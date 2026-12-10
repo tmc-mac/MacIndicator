@@ -1,5 +1,7 @@
 //@version=5
 // 4H LIVE MODEL v4.0.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.0.8: REVERSAL state: a 4H engulfing the previous 4H (or driving through it) trades in the drive direction, with sell / buy
+// retests of the last broken level, targets beyond, a red / green background, and only the small push at the open marked as wrong-side.
 // v4.0.7: RECLAIM ZONE (blue) and EXPANSION ZONE (red / green to T1) boxes; stronger background.
 // v4.0.6: T2 at least a third of a candle past T1, targets marked on the level's own label, '4H ends <15m' warning.
 // v4.0.5: stage names are back on the line-chart labels on mobile (no prices).
@@ -749,8 +751,12 @@ if not na(t4) and t4 != nz(rTS, -1)
 //   EXPANSION (green / red)  the body is building in the reclaim direction: long / short is on
 //   CHOP (gray)        no extreme yet, reclaim lost, drive, or the 4H engulfing against your side: wait
 bool rcAgainst = rEng != 0 and rEng == -rDir
-int rcState = rPh == 0 ? 0 : rcAgainst or rPh == 1 or rPh == 6 or rDrv == 1 ? 4 : rPh == 2 ? 1 : rPh == 3 or rPh == 5 ? 2 : rPh == 4 ? 3 : 0
-color rcCol = rcState == 1 ? #ff9800 : rcState == 2 ? #2962ff : rcState == 3 ? (rDir == 1 ? bullCol : bearCol) : rcState == 4 ? #78909c : na
+// v4.0.8: REVERSAL = the 4H is engulfing the previous 4H body against the template, or the extreme leg drove through the
+// previous 4H's far side. That is not an extreme to fade: the 4H is reversing, so it trades in the drive direction.
+bool rcRevG = (rcAgainst or rDrv == 1) and rPh >= 2
+int rcRevDir = rcAgainst ? rEng : -rDir
+int rcState = rPh == 0 ? 0 : rcRevG ? 5 : rPh == 1 or rPh == 6 ? 4 : rPh == 2 ? 1 : rPh == 3 or rPh == 5 ? 2 : rPh == 4 ? 3 : 0
+color rcCol = rcState == 1 ? #ff9800 : rcState == 2 ? #2962ff : rcState == 3 ? (rDir == 1 ? bullCol : bearCol) : rcState == 5 ? (rcRevDir == 1 ? bullCol : bearCol) : rcState == 4 ? #78909c : na
 bgcolor(rcBgOn and not na(rcCol) ? color.new(rcCol, rcBgTr) : na, title = "4H state background")
 
 // ================= DRAWING =================
@@ -875,6 +881,9 @@ f_nearLv(string[] n, float[] p, float price, float tol) =>
                 bd := d
                 best := array.get(n, j)
     best
+
+// first name of a merged level ("AH +DO" -> "AH")
+f_first(string s) => str.contains(s, " +") ? array.get(str.split(s, " +"), 0) : s
 
 f_tgtLv(string[] n, float[] p, float from, int dir) =>
     string tn = ""
@@ -1140,32 +1149,46 @@ if barstate.islast
 
     // ---- v4.0: 4H NOW (phase + case), T1 / T2 on the reclaim side, extreme zone
     bool rEngAg = rEng != 0 and rEng == -rDir
-    bool rTrade = rPh >= 2 and rPh <= 5 and not rEngAg and rDrv == 0
-    float rFrom = rDir == 1 ? math.max(close, nz(rO, close)) : math.min(close, nz(rO, close))
-    [rT1n, rT1p] = f_tgtLv(lvN, lvP, rFrom, rDir)
-    [rT2n, rT2p] = f_tgtLv(lvN, lvP, na(rT1p) ? na : rT1p + rDir * math.max(0.0, tgtSep - syminfo.mintick * 4), rDir)
+    bool rRev = rcRevG
+    int tD = rRev ? rcRevDir : rDir
+    bool rTrade = rRev or (rPh >= 2 and rPh <= 5)
+    float rFrom = rRev ? close : tD == 1 ? math.max(close, nz(rO, close)) : math.min(close, nz(rO, close))
+    [rT1n, rT1p] = f_tgtLv(lvN, lvP, rFrom, tD)
+    [rT2n, rT2p] = f_tgtLv(lvN, lvP, na(rT1p) ? na : rT1p + tD * math.max(0.0, tgtSep - syminfo.mintick * 4), tD)
+    // reversal: the level just broken (nearest level on the other side of price) is where to sell / buy the retest
+    [rSn, rSp] = f_tgtLv(lvN, lvP, close, -tD)
+    string rRevTxt = (tD == 1 ? "LONG ▲" : "SHORT ▼") + " · reversal · " + (tD == 1 ? "buy" : "sell") + " retests of " + (na(rSp) ? "the last level" : f_first(rSn) + " " + f_px(rSp))
     string rArw = rDir == 1 ? "▲" : rDir == -1 ? "▼" : ""
     string rSide = rDir == 1 ? "above " : "below "
-    string rNowTxt = rEngAg ? "REVERSAL · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · no trade" : rPh == 1 ? "OPEN · wait for the extreme" : rPh == 2 ? (rDrv == 1 ? "DRIVE " + (rDir == 1 ? "▼" : "▲") + " · not a setup" : "EXTREME · wait: " + confTF + " close " + rSide + f_px(rO)) : rPh == 3 ? "RECLAIM " + rArw + (rNR > 1 ? " ×" + str.tostring(rNR) : "") + " · expansion " + rSide + f_px(rRcl) : rPh == 4 ? (rCont == 1 ? "CONTINUATION " : "EXPANSION ") + rArw + " → T1 " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rPh == 5 ? "RETEST " + rArw + " · holding " + f_px(rO) + " · continues " + rSide + f_px(rRt) : rPh == 6 ? (rZ == 1 ? "NO TRADE · back in the extreme zone" : "NO TRADE · reclaim lost") : "—"
-    string rNowM = rEngAg ? "REVERSAL · ENGULF " + (rEng == 1 ? "▲" : "▼") : rPh == 1 ? "OPEN · wait" : rPh == 2 ? (rDrv == 1 ? "DRIVE · no setup" : "EXTREME · " + confTF + (rDir == 1 ? " > " : " < ") + f_px(rO)) : rPh == 3 ? "RECLAIM " + rArw + " · exp" + (rDir == 1 ? " > " : " < ") + f_px(rRcl) : rPh == 4 ? (rCont == 1 ? "CONT " : "EXPANSION ") + rArw + " → " + (na(rT1p) ? "no level" : rT1n) : rPh == 5 ? "RETEST " + rArw + " · hold " + f_px(rO) : rPh == 6 ? (rZ == 1 ? "NO TRADE · extreme zone" : "NO TRADE · reclaim lost") : "—"
-    color rNowCol = rEngAg ? (rEng == 1 ? bullCol : bearCol) : rPh == 2 ? #ff9800 : rPh == 3 ? #5b8cff : rPh == 4 or rPh == 5 ? (rDir == 1 ? bullCol : bearCol) : dashTxt
-    color rNowBg = rPh >= 3 and rPh <= 5 and not rEngAg ? color.new(rDir == 1 ? bullCol : bearCol, 70) : rPh == 2 ? color.new(#ff9800, 82) : dashBg
-    string rTgtTxt = not rTrade or rDir == 0 ? "—" : (na(rT1p) ? "no level" : "T1 " + rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : (mobile ? "\nT2 " : " · T2 ") + rT2n + " " + f_px(rT2p))
-    if rcTgtOn and rTrade and rPh >= 3
+    string rNowTxt = rRev ? rRevTxt + " → T1 " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rPh == 1 ? "OPEN · wait for the extreme" : rPh == 2 ? (rDrv == 1 ? "DRIVE " + (rDir == 1 ? "▼" : "▲") + " · not a setup" : "EXTREME · wait: " + confTF + " close " + rSide + f_px(rO)) : rPh == 3 ? "RECLAIM " + rArw + (rNR > 1 ? " ×" + str.tostring(rNR) : "") + " · expansion " + rSide + f_px(rRcl) : rPh == 4 ? (rCont == 1 ? "CONTINUATION " : "EXPANSION ") + rArw + " → T1 " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rPh == 5 ? "RETEST " + rArw + " · holding " + f_px(rO) + " · continues " + rSide + f_px(rRt) : rPh == 6 ? (rZ == 1 ? "NO TRADE · back in the extreme zone" : "NO TRADE · reclaim lost") : "—"
+    string rNowM = rRev ? rRevTxt : rPh == 1 ? "OPEN · wait" : rPh == 2 ? (rDrv == 1 ? "DRIVE · no setup" : "EXTREME · " + confTF + (rDir == 1 ? " > " : " < ") + f_px(rO)) : rPh == 3 ? "RECLAIM " + rArw + " · exp" + (rDir == 1 ? " > " : " < ") + f_px(rRcl) : rPh == 4 ? (rCont == 1 ? "CONT " : "EXPANSION ") + rArw + " → " + (na(rT1p) ? "no level" : rT1n) : rPh == 5 ? "RETEST " + rArw + " · hold " + f_px(rO) : rPh == 6 ? (rZ == 1 ? "NO TRADE · extreme zone" : "NO TRADE · reclaim lost") : "—"
+    color rNowCol = rRev ? (tD == 1 ? bullCol : bearCol) : rPh == 2 ? #ff9800 : rPh == 3 ? #5b8cff : rPh == 4 or rPh == 5 ? (rDir == 1 ? bullCol : bearCol) : dashTxt
+    color rNowBg = rRev ? color.new(tD == 1 ? bullCol : bearCol, 70) : rPh >= 3 and rPh <= 5 ? color.new(rDir == 1 ? bullCol : bearCol, 70) : rPh == 2 ? color.new(#ff9800, 82) : dashBg
+    string rTgtTxt = not rTrade or tD == 0 ? "—" : (na(rT1p) ? "no level" : "T1 " + rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : (mobile ? "\nT2 " : " · T2 ") + rT2n + " " + f_px(rT2p))
+    if rcTgtOn and rTrade and (rPh >= 3 or rRev)
         int tx2 = bar_index + rightOff
         int tx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
         if not na(rT1p)
-            array.push(lns, line.new(tx1, rT1p, tx2, rT1p, color = rDir == 1 ? bullCol : bearCol, width = 2, style = line.style_dashed))
-            f_tag(tx2, rT1p, "T1", rT1n + " " + f_px(rT1p), rDir == 1 ? bullCol : bearCol)
+            array.push(lns, line.new(tx1, rT1p, tx2, rT1p, color = tD == 1 ? bullCol : bearCol, width = 2, style = line.style_dashed))
+            f_tag(tx2, rT1p, "T1", rT1n + " " + f_px(rT1p), tD == 1 ? bullCol : bearCol)
         if not na(rT2p)
-            array.push(lns, line.new(tx1, rT2p, tx2, rT2p, color = color.new(rDir == 1 ? bullCol : bearCol, 40), width = 1, style = line.style_dashed))
-            f_tag(tx2, rT2p, "T2", rT2n + " " + f_px(rT2p), color.new(rDir == 1 ? bullCol : bearCol, 40))
+            array.push(lns, line.new(tx1, rT2p, tx2, rT2p, color = color.new(tD == 1 ? bullCol : bearCol, 40), width = 1, style = line.style_dashed))
+            f_tag(tx2, rT2p, "T2", rT2n + " " + f_px(rT2p), color.new(tD == 1 ? bullCol : bearCol, 40))
     if rcZoneOn and rDir != 0 and not na(rO) and not na(rExt)
         int zx1 = na(c4Start) ? bar_index - 30 : math.max(c4Start, bar_index - 4900)
-        array.push(bxs, box.new(zx1, math.max(rExt, rO), bar_index + rightOff, math.min(rExt, rO), border_color = color.new(#ff9800, 40), border_width = 1, bgcolor = color.new(#ff9800, rPh == 6 and rZ == 1 ? 70 : 88), text = "4H EXTREME ZONE", text_color = #ff9800, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
+        if rRev
+            // reversal: the only "extreme" is the small push the other way at the open; past it the reversal is wrong
+            float wEdge = tD == -1 ? kH : kL
+            color rvC = tD == 1 ? bullCol : bearCol
+            if not na(wEdge)
+                array.push(bxs, box.new(zx1, math.max(wEdge, rO), bar_index + rightOff, math.min(wEdge, rO), border_color = color.new(#78909c, 40), border_width = 1, bgcolor = color.new(#78909c, 85), text = tD == -1 ? "4H TOP · above = reversal wrong" : "4H BOTTOM · below = reversal wrong", text_color = #b0bec5, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
+            if not na(rSp) and not na(rT1p)
+                array.push(bxs, box.new(zx1, math.max(rSp, rT1p), bar_index + rightOff, math.min(rSp, rT1p), border_color = color.new(rvC, 50), border_width = 1, bgcolor = color.new(rvC, 75), text = tD == -1 ? "REVERSAL ▼ · sell retests → T1" : "REVERSAL ▲ · buy retests → T1", text_color = rvC, text_size = size.small, text_halign = text.align_right, text_valign = tD == 1 ? text.align_top : text.align_bottom))
+        else
+            array.push(bxs, box.new(zx1, math.max(rExt, rO), bar_index + rightOff, math.min(rExt, rO), border_color = color.new(#ff9800, 40), border_width = 1, bgcolor = color.new(#ff9800, rPh == 6 and rZ == 1 ? 70 : 88), text = "4H EXTREME ZONE", text_color = #ff9800, text_size = size.small, text_halign = text.align_right, text_valign = text.align_top))
         // v4.0.7: the reclaim zone (blue, the 4H open to the reclaim candle's level) and the expansion zone
         // (red / green, from the reclaim level to T1) so the price area itself shows where you are
-        if rPh >= 3 and rPh <= 5 and not na(rRcl) and not rEngAg
+        if rPh >= 3 and rPh <= 5 and not na(rRcl) and not rRev
             array.push(bxs, box.new(zx1, math.max(rO, rRcl), bar_index + rightOff, math.min(rO, rRcl), border_color = color.new(#2962ff, 40), border_width = 1, bgcolor = color.new(#2962ff, rcState == 2 ? 72 : 85), text = "RECLAIM ZONE", text_color = #5b8cff, text_size = size.small, text_halign = text.align_right, text_valign = rDir == 1 ? text.align_bottom : text.align_top))
             if not na(rT1p)
                 color exC = rDir == 1 ? bullCol : bearCol
@@ -1324,13 +1347,13 @@ if barstate.islast
             bool tooFar = g3 and not g5 and not enter
             string rL = rDir == 1 ? "LONG ▲" : "SHORT ▼"
             string rCmp = rDir == 1 ? " > " : " < "
-            string decM = enter ? "ENTER " + rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rcState == 3 ? (tooFar ? "WAIT · don't chase · retest " + f_px(open) : rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p))) : rcState == 2 ? (rPh == 5 ? "WAIT · retest · " + rL + " on " + confTF + " close" + rCmp + f_px(rRt) : "WAIT · " + rL + " on " + confTF + " close" + rCmp + f_px(rRcl)) : rcState == 1 ? "WAIT · extreme forming · reclaim" + rCmp + f_px(rO) : rEngAg ? "WAIT · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · reversal" : rDrv == 1 ? "WAIT · drive, not a setup" : rPh == 6 ? (rZ == 1 ? "WAIT · chop · back in the extreme" : "WAIT · chop · reclaim lost") : "WAIT · 4H just opened"
+            string decM = rcState == 5 ? rRevTxt + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : enter ? "ENTER " + rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) : rcState == 3 ? (tooFar ? "WAIT · don't chase · retest " + f_px(open) : rL + " → " + (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p))) : rcState == 2 ? (rPh == 5 ? "WAIT · retest · " + rL + " on " + confTF + " close" + rCmp + f_px(rRt) : "WAIT · " + rL + " on " + confTF + " close" + rCmp + f_px(rRcl)) : rcState == 1 ? "WAIT · extreme forming · reclaim" + rCmp + f_px(rO) : rEngAg ? "WAIT · 4H engulfing " + (rEng == 1 ? "▲" : "▼") + " · reversal" : rDrv == 1 ? "WAIT · drive, not a setup" : rPh == 6 ? (rZ == 1 ? "WAIT · chop · back in the extreme" : "WAIT · chop · reclaim lost") : "WAIT · 4H just opened"
             float minsLeft = (tCl - timenow) / 60000.0
             if minsLeft < 15 and minsLeft > 0 and (rcState == 2 or rcState == 3)
                 decM := decM + " · 4H ends <15m"
-            color decBg = enter or (rcState == 3 and not tooFar) ? color.new(rDir == 1 ? bullCol : bearCol, 25) : rcState == 2 ? color.new(#2962ff, 35) : rcState == 1 ? color.new(#ff9800, 45) : color.new(#546e7a, 35)
+            color decBg = rcState == 5 ? color.new(tD == 1 ? bullCol : bearCol, 25) : enter or (rcState == 3 and not tooFar) ? color.new(rDir == 1 ? bullCol : bearCol, 25) : rcState == 2 ? color.new(#2962ff, 35) : rcState == 1 ? color.new(#ff9800, 45) : color.new(#546e7a, 35)
             table.cell(dash, 0, 0, decM, text_color = color.white, text_halign = text.align_center, text_size = size.tiny, bgcolor = decBg)
-            string tgM = not rTrade or rDir == 0 ? "—" : (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : " · " + rT2n + " " + f_px(rT2p))
+            string tgM = not rTrade or tD == 0 ? "—" : (na(rT1p) ? "no level" : rT1n + " " + f_px(rT1p)) + (na(rT2p) ? "" : " · " + rT2n + " " + f_px(rT2p))
             f_row(1, "T1 · T2", tgM, rDir == 1 ? bullCol : rDir == -1 ? bearCol : dashTxt)
             // WATCH (Mac 11/25, replaces RISK): the level nearest to price, either side, with its distance
             string wN = ""
