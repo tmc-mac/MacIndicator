@@ -48,3 +48,17 @@ n=47: 43 Entry A, 5 Entry B.
   - NY: n=12, 67%, +$266.
 - **Room a reclaim needs:** on the 27 trades that reached T1, the adverse move before T1 was a median 8.75 pts, 90th percentile 40.75. The median T1 is 27.5 pts away.
 - **Read:** the T1-hit rate is 57%, under X-12's 60% line. The small positive net comes mostly from the open-failure exit cutting losers. This is an offline estimate on 11 down-trend days, not the X-12 verdict. The verdict is taken on 20 recorded live signals.
+
+## X-13: the 4H trend sets the template (Mac 12/10), same 11 days, offline estimate
+- The trend flips only when a 4H candle engulfs the previous 4H body the opposite way. It flipped 9 times over the 11 days.
+- 66 raw signals; 33 passed the filters (28 A, 5 B).
+
+| Stop / management | x12: n, T1 hit, $/trade, net [CI] | x13: n, T1 hit, $/trade, net [CI] |
+|---|---|---|
+| (a) 4H extreme, all out at T1 | 47, 57%, +$3.3, +$155 [−1,520, +1,764] | 32, 62%, +$27.1, +$867 [+134, +1,595] |
+| (b) reclaim candle, all out at T1 | 47, 57%, +$4.9, +$229 [−1,340, +1,775] | 32, 62%, +$28.0, +$896 [+139, +1,647] |
+| (b) reclaim candle, half T1 + runner | 47, 57%, +$10.1, +$475 [−1,162, +1,978] | 31, 61%, +$31.9, +$988 [+12, +1,956] |
+
+- **By session (x13, b, i):** Asia n=9, +$410; London n=14, −$43; NY n=6, +$440. London is still negative.
+- **Direction:** the gain is almost all shorts (n=26, +$893) in a market that fell from about 30,000 to 27,000. Longs: n=6, +$3. It needs an uptrend period before anyone trusts it.
+- **Not yet in this run:** the wick-extreme rule Mac added the same day.
