@@ -26,3 +26,25 @@ The rules: entry on the 5m expansion close (A) or the continuation close (B); st
 
 ## Finding
 The reclaim signal comes often (about 7 a day) and wins about 72% of the time. But a stop at the 4H extreme does not fit a T1 at the next level. The stop/target geometry is a design decision for Mac before any build. X-11 is unchanged: at n=4 it can be neither supported nor killed.
+
+## Rerun without the R gate (X-12, Mac 12/10), same 11 days, offline estimate
+Changes from the first run:
+- no minimum-R rule and no stop cap;
+- the late and under-15-min filters are kept;
+- exit at the first 5m close back through the 4H open (open failure).
+
+n=47: 43 Entry A, 5 Entry B.
+
+| Stop | Management | T1 hit | Win | Net | Per trade | Full stops | Open-failure exits | 95% CI net |
+|---|---|---|---|---|---|---|---|---|
+| (a) 4H extreme | all out at T1 | 57% | 62% | +$155 | +$3.3 | 0 | 16 | −1,520..+1,764 |
+| (a) 4H extreme | half T1, runner T2 | 57% | 62% | +$401 | +$8.5 | 0 | 16 | −1,357..+1,956 |
+| (b) reclaim candle | all out at T1 | 57% | 62% | +$229 | +$4.9 | 6 | 10 | −1,340..+1,775 |
+| (b) reclaim candle | half T1, runner T2 | 57% | 62% | +$475 | +$10.1 | 6 | 10 | −1,162..+1,978 |
+
+- **By session (b, ii):**
+  - Asia: n=17, T1 hit 47%, +$276.
+  - London: n=17, 59%, −$69. London is negative in every variant.
+  - NY: n=12, 67%, +$266.
+- **Room a reclaim needs:** on the 27 trades that reached T1, the adverse move before T1 was a median 8.75 pts, 90th percentile 40.75. The median T1 is 27.5 pts away.
+- **Read:** the T1-hit rate is 57%, under X-12's 60% line. The small positive net comes mostly from the open-failure exit cutting losers. This is an offline estimate on 11 down-trend days, not the X-12 verdict. The verdict is taken on 20 recorded live signals.
