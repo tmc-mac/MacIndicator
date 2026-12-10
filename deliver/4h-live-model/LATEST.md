@@ -1,0 +1,14 @@
+# 4H Live Model: latest version
+
+**Current: v4.0.9** (12/10). File: `deliver/4h-live-model/v4.0/4H-Live-Model-v4.0.pine`. Commit 78e235a. Mac confirmed it on the chart on 12/10.
+
+- It is built on Mac's v3.3 and keeps everything in it: the side candles, the path line, the levels, the dashboard and the alerts. `v4.0/basis-v3.3.pine` is that basis.
+- It adds:
+  - a four-state background: EXTREME orange, RECLAIM blue, EXPANSION green / red, CHOP gray;
+  - a REVERSAL state, for when the 4H engulfs the previous 4H or drives through its far side;
+  - zones: extreme, reclaim, expansion to T1, and a reversal zone anchored at the confirmation level;
+  - T1 / T2 targets and a SELL / BUY RETEST line;
+  - a 4-row phone dashboard: a LONG / SHORT / WAIT bar, T1 · T2, WATCH, and 4H CLOSE.
+- The 4H phase is read only from closed 5m candles (`f_rcEng`). The bot plan (office/reviews/plans/2026-12-10-4h-reclaim-bot.md) uses this same engine.
+- Checks: TradingView compile is clean (1 harmless shadowing warning), and it runs in mobile mode on 1m, 5m, 15m, 30m and 1H MNQ. Live-tick behavior and alerts were checked only on Mac's chart.
+- Superseded drafts: `deliver/reclaim-desk/` (Reclaim Desk 2.0) and `v3.14-candidate` / `v3.15-unvalidated`.
