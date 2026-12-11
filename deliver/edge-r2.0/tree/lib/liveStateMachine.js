@@ -1657,7 +1657,7 @@ class LiveStateMachine {
       const what = kind === 'reclaim-failed' ? 'Reclaim failed' : '4H close';
       this.log(`  [reclaim4h] ${what.toLowerCase()}: closing the ${d} ${size}x at market now (${reason}).`);
       try { this._manage(kind === 'reclaim-failed' ? 'RECLAIM_FAILED_EXIT' : 'H4_CLOSE_EXIT', `${what}: the ${d} position (${size}x) is closed at market (${reason}).`, { size, reason }); } catch (e2) { /* journal only */ }
-      this.journal({ type: 'reclaim4h_flatten', t: Date.now(), kind, dir: this.dir, entryPrice: this.entryPrice, contractsAtFlatten: size, reason, journalId: this.rc4 ? this.rc4.journalId ?? null : null });
+      this.journal({ type: 'reclaim4h_flatten', t: Date.now(), kind, dir: this.dir, entryPrice: this.entryPrice, contractsAtFlatten: size, reason, journalId: this.rc4 ? this.rc4.journalId ?? null : null, switches: this.rc4 ? this.rc4.switches ?? null : null });
       this.notify(`${what} - exiting`, `Closing ${d} ${size}x at market: ${reason}. Confirming shortly.`, { priority: 'high', tags: 'door' });
     }
     if (!this.sessionFlattenStarted && kind === 'level-loss') {   // exits5m r1 (change 5): the same verified exit, labelled as the level-loss exit

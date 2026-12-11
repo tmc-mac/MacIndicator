@@ -1,4 +1,4 @@
-MAC - INSTALL "EDGE r2.0" (executor 9230382b)   the bot trades the 4H reclaim
+MAC - INSTALL "EDGE r2.0" (executor 9f317b4b)   the bot trades the 4H reclaim
 =======================================================================================================
 Works on the build you have now: edge r1.8 (executor 9d5bae71 + the r1.8 phone server), edge r1.7 (9d5bae71) or edge r1.6
 (26089560). Anything else it finds = STOP before it asks YES, nothing changed. <server> and <bot dir> are the ones you always use.
@@ -28,13 +28,14 @@ Checked so far by the BUILDER desk only (the independent reviewer desk signs off
 
 INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put MacBot-edge-r2.0.zip in Downloads, open PowerShell:
 
-0) Quick pre-check of your settings file (it must print nothing, or only a number below 25):
-  ssh root@<server> "grep -o 'stopPts[^,}]*' <bot dir>/config-local.json"
+0) Quick pre-check of your settings file. It prints ONE thing, your NY runner stop (sessionRunnerNy.stopPts): it must be
+   "none" (not set) or a number below 25:
+  ssh root@<server> "python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get(sys.argv[2]) or {}).get(sys.argv[3], sys.argv[4]))' <bot dir>/config-local.json sessionRunnerNy stopPts none"
 
 1) Check the file:
   cd $env:USERPROFILE\Downloads
   Get-FileHash .\MacBot-edge-r2.0.zip
-     (must start with B6209C8E)
+     (must start with 7E874C2C)
 
 2) Copy it up and unpack:
   scp .\MacBot-edge-r2.0.zip root@<server>:/root/
@@ -42,7 +43,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 
 3) Install (type YES when asked):
   ssh -t root@<server> "cd /root/edge20/MacBot-edge-r2.0 && MACBOT_DIR=<bot dir> bash install-edge.sh tree"
-     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor 9230382b" and "DONE".
+     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor 9f317b4b" and "DONE".
      KEEP THE ROLLBACK LINE IT PRINTS. It also prints which build it replaced ("baseline replaced: edge r1.8", r1.7 or r1.6).
      If it says STOP before YES, nothing was changed: send me the lines. Running it a second time always STOPs ("already on edge r2.0").
      If a step fails halfway it undoes itself and prints UNDO then DONE on the old build: send me the lines.
@@ -51,7 +52,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 
 4) Check (wait 2 min):
   ssh root@<server> "journalctl -u mac-bot-live --since '-5 min' --no-pager | grep -E 'session stamp|\[reclaim4h\]|Entering live loop|FATAL' | tail -8"
-     You want: "executor 9230382b", the line "[reclaim4h] ... 4H reclaim setup LIVE (trend template on); old setups OFF",
+     You want: "executor 9f317b4b", the line "[reclaim4h] ... 4H reclaim setup LIVE (trend template on); old setups OFF",
      "Entering live loop", no FATAL. Watch the first session live as always. Reclaim rows in the journal:
   ssh root@<server> "grep -c reclaim4h_signal <bot dir>/trade-journal-MNQ.jsonl"
 

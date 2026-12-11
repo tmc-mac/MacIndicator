@@ -8,7 +8,7 @@
 # It only happens after YES, with the bot flat.
 # Service units, heap drop-ins, /etc/mac-bot.env and config-local.json are never touched.
 #   1. the edge tree must match its SHA256SUMS, list exactly the files it ships, pass node --check, and ship no config-local.json / mobile.html
-#   2. the installed files must match one of the five FROM lists exactly, else STOP (nothing changed)
+#   2. the installed files must match one of the three FROM lists (FROM-edge-r1.8 / r1.7 / r1.6.sha256) exactly, else STOP (nothing changed)
 #   3. the flat check go.sh uses (flatcheck.sh, when present), then you type YES
 #   4. stop the service, back up the WHOLE bot dir to a timestamped folder next to it, verify the backup
 #   5. copy ALL the edge files in together; remove only baseline files the edge tree does not ship (normally none); nothing else
@@ -21,7 +21,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$1" && pwd) || { echo "STOP: no such folder: $1"; exit 1; }
 D=${MACBOT_DIR:?set MACBOT_DIR to the bot directory on the host}; SVC=mac-bot-live.service
 BACKROOT=${MACBOT_BACKUP_ROOT:-$(dirname "$D")}
-NEW8=9230382b; PSVC=mac-bot-proxy.service; FROMF=""; BASE8=""; BASEN=""
+NEW8=9f317b4b; PSVC=mac-bot-proxy.service; FROMF=""; BASE8=""; BASEN=""
 WANT=$(sha256sum < "$SRC/live-executor.js" 2>/dev/null | cut -c1-8)
 line() { echo; echo "==================== $1 ===================="; }
 die() { echo "STOP: $1. Nothing changed."; exit 1; }

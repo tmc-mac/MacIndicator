@@ -2079,7 +2079,7 @@ async function main() {
   // np1: fail closed at startup on unusable values (config-local cannot slip a bad one in)
   { const n = CONFIG.flatSizeContracts; if (!(Number.isInteger(n) && n >= 0 && n <= CONFIG.baseContracts)) throw new Error(`flatSizeContracts is unusable: a whole number from 0 to baseContracts (${CONFIG.baseContracts}), got ${JSON.stringify(n)}`); }
   { const np = CONFIG.noProgressExit; if (!np || typeof np.enabled !== 'boolean' || !(Number.isFinite(np.mfePts) && np.mfePts > 0)) throw new Error('noProgressExit is unusable: { enabled: true/false, mfePts: a positive number }'); }
-  log(`[lv1] levels-triggered entries: ${CONFIG.levelsOnlyEntries ? 'ON (levels only - MAC has no input; MAC-only candidates journaled LEVELS_ONLY)' : 'off'}; Levels trigger required: ${CONFIG.levelsTriggerRequired}; level events: ${CONFIG.levelEvents ? 'ON' : 'off'} (control gate: ${CONFIG.levelEventControl}; break-retest: ${CONFIG.levelRetest === true ? 'ON' : 'off'}); far-limit switch: ${CONFIG.farLimitSwitch ? 'ON' : 'off'}; morning hold: ${morningHoldLabel()}; NY-open block: ${CONFIG.blockNyOpenMinutes ? CONFIG.blockNyOpenMinutes + ' min' : 'off'}; levels journal: ${path.basename(LEVEL_JOURNAL_PREFIX)}<TradeDay>.jsonl.`);
+  log(`[lv1] levels-triggered entries: ${CONFIG.legacySetups !== 'live' ? `NOT TRADED (legacySetups ${CONFIG.legacySetups}: the old setups are evaluated and journaled LEGACY_SKIP, no order; entries come from reclaim4h, mode ${CONFIG.reclaim4h.mode})` : CONFIG.levelsOnlyEntries ? 'ON (levels only - MAC has no input; MAC-only candidates journaled LEVELS_ONLY)' : 'off'}; Levels trigger required: ${CONFIG.levelsTriggerRequired}; level events: ${CONFIG.levelEvents ? 'ON' : 'off'} (control gate: ${CONFIG.levelEventControl}; break-retest: ${CONFIG.levelRetest === true ? 'ON' : 'off'}); far-limit switch: ${CONFIG.farLimitSwitch ? 'ON' : 'off'}; morning hold: ${morningHoldLabel()}; NY-open block: ${CONFIG.blockNyOpenMinutes ? CONFIG.blockNyOpenMinutes + ' min' : 'off'}; levels journal: ${path.basename(LEVEL_JOURNAL_PREFIX)}<TradeDay>.jsonl.`);
   { const c = CONFIG.levelStopMaxFromFillPts; if (!(c === null || (Number.isFinite(c) && c > 0 && c <= 500))) throw new Error(`levelStopMaxFromFillPts is unusable: null (off) or points from the fill, more than 0 and at most 500, got ${JSON.stringify(c)}`);
     const f = CONFIG.entryStopFloor, fl = s => (f && f.enabled === true && Number.isFinite(f[s]) ? f[s] : null), eff = s => (fl(s) === null ? c : Math.max(c, fl(s))), per = s => `${eff(s)} (floor ${fl(s) === null ? 'off' : fl(s)})`;   // lv1 r13.3.1: the effective cap AND the floor
     log(`[lv1] stop cap from the fill: ${c === null ? 'off (levelStopMaxFromFillPts null - the stops are as in r13.3)' : `${c} pts - a levels entry's resting stop is moved in to at most ${c} pts from the actual fill once filled (verified replace, before TP1); ${CONFIG.levelStopCapSizing === 'capped' ? 'with capped sizing ON a wider levels stop is already planned, sized and sent at the cap from the planned entry, so this only tightens a stop the fill slipped away from (never sized up after the fill)' : 'the size stays what the structural stop gave (never sized up)'}; never inside the session floor; effective cap per session: Asia ${per('asia')}, London ${per('london')}, NY ${per('ny')}, late ${per('late')}`}.`); }   // lv1 r13.6.2
@@ -2088,7 +2088,7 @@ async function main() {
   { const g = CONFIG.capInsideLevelGuard; if (!(g === null || (typeof g === 'number' && Number.isFinite(g) && g >= 0 && g <= 100))) throw new Error(`capInsideLevelGuard is unusable: null (off) or a number of points 0-100, got ${JSON.stringify(g)}`);   // sc2 (= r13.3.5g): fail closed
     log(`[lv1] cap-inside-level guard: ${g === null ? 'off - a capped stop may sit inside the trigger level (sc1)' : `ON (${g} pts) - a levels entry whose CAPPED stop is not beyond the trigger level price by ${g} pts in the adverse direction is skipped (CAP_INSIDE_LEVEL); no level price known = not skipped (fail open)${CONFIG.levelStopCapSizing !== 'capped' || CONFIG.levelStopMaxFromFillPts === null ? '; no effect while capped sizing is off' : ''}`}.`); }   // sc2
   log(`[lv1] monthly / quarterly levels: ${CONFIG.htfLevels ? `ON (${levelEvent.HTF_NAMES.join(', ')} - above the weekly levels in the hierarchy; from the bot's own 1M / 1D bars, running highs / lows from completed days only)` : 'off (htfLevels false - the levels are as in r13.3.3)'}.`);   // lv1 r13.3.4
-  log(`[reclaim4h] ${reclaim4hLib.VERSION}: 4H reclaim setup ${CONFIG.reclaim4h.mode.toUpperCase()} (trend template ${CONFIG.reclaim4h.trendTemplate}); old setups ${CONFIG.legacySetups === 'live' ? 'LIVE' : 'OFF (no order from them)'}; stop = the reclaim candle +/- 1 pt, half at T1, rest to T2 with a break-even stop, exit on a 5m close back through the 4H open or at the 4H close.`);
+  log(`[reclaim4h] ${reclaim4hLib.VERSION}: 4H reclaim setup ${CONFIG.reclaim4h.mode.toUpperCase()} (trend template ${CONFIG.reclaim4h.trendTemplate}); old setups ${CONFIG.legacySetups === 'live' ? 'LIVE (legacySetups live)' : 'OFF (legacySetups off: no order from them)'}; stop = the reclaim candle +/- 1 pt, half at T1, rest to T2 with a break-even stop, exit on a 5m close back through the 4H open or at the 4H close.`);
   log(`[exits5m] ${exits5m.VERSION}: level-loss exit ${CONFIG.exitOnLevelLoss === true ? 'ON (before TP1: a completed 5m close 1+ tick back through the trade\'s trigger level = closed at market; the stop is never moved)' : 'off'}.`);
   { const r = CONFIG.reversalExit; log(`[rev] reversal exit: ${r.mode === 'log' ? `SHADOW LOG (journal rows only - no order, the trades are unchanged): R4 = ${r.momentumBars} falling 1m closes, ${r.momentumPts}+ pts in total, the last past the entry; R2 = a 5m close ${r.levelPts}+ pts back through the trade's level (no level known = not evaluated); a trade_state row at every 1m close before TP1` : 'off'}.`); }   // lv1 r13.3.3
   { const o = CONFIG_LOCAL.overrides.find(x => x.key === 'controlGateMin');   // lv1 r13.3.3-ctl1: the line the gate uses (lib/entryControl.js reads the same locked value)
@@ -3901,12 +3901,21 @@ async function main() {
   }
   function rc4Save() { try { writeAtomic(RC4_STATE_FILE, JSON.stringify(rc4Mem.st)); } catch (e) { log('  [reclaim4h] WARNING: the per-4H entry count could not be saved (' + e.message + ')'); } }
   // the bars of this 5m bucket (one 1m read, shared by the entry step and the open-failure watch)
+  // reviewer SHOULD (b): the first read 2 s after the 5m close must hold the closed 5m's last 1m bar; if not, one re-read at about +10 s; still missing =
+  // one reclaim4h_stale row and no signal / no open-failure check on that candle (an open trade's next candle is checked with full bars).
+  const rc4Reader = reclaim4hLib.createBarReader({
+    fetch1m: () => fetchBars(token, contractId, UNIT.MINUTE, 1, { limit: 1500 }),
+    onStale: x => {
+      try { appendJournal({ type: 'reclaim4h_stale', t: x.now, version: reclaim4hLib.VERSION, closeAt: x.closeAt, missingBarT: x.needT, lastBarT: x.lastT, reads: x.tries, inTrade: !!stateMachine.rc4, switches: rc4Switches() }); } catch (e) { /* journal only */ }
+      log(`  [reclaim4h] the 1m bar ${new Date(x.needT).toISOString().slice(11, 16)} UTC (last of the 5m candle closing ${new Date(x.closeAt).toISOString().slice(11, 16)} UTC) is missing after ${x.tries} reads: no signal from that candle (reclaim4h_stale row).`);
+    },
+  });
   async function rc4Bars(now) {
     const bucket = Math.floor(now / 300000);
     if (rc4Mem.bucket === bucket && rc4Mem.data) return rc4Mem.data;
-    if (now - bucket * 300000 < 2000) return null;   // give the closing 1m bar 2 s to settle
-    const raw = await fetchBars(token, contractId, UNIT.MINUTE, 1, { limit: 1500 });
-    const m1c = (Array.isArray(raw) ? raw : []).filter(b => b && Number.isFinite(b.t) && b.t + 60000 <= now);
+    const rd = await rc4Reader.read(now); if (!rd) return null;
+    if (rd.stale) { rc4Mem.bucket = bucket; rc4Mem.data = { now, stale: true, m1: rd.m1, bars5: [], m15: [], candles: [] }; return rc4Mem.data; }
+    const m1c = rd.m1;
     const bars5 = reclaim4hLib.fiveFromOne(m1c, now);
     const m15 = journalBars && Array.isArray(journalBars.M15) ? journalBars.M15.filter(b => b && Number.isFinite(b.t) && b.t + 900000 <= now) : [];
     const candles = reclaim4hLib.mergeCandles(reclaim4hLib.candles4h(m15, now), reclaim4hLib.candles4h(m1c, now));
@@ -3915,7 +3924,9 @@ async function main() {
   }
   function rc4Row(row) { try { appendJournal({ type: 'reclaim4h_signal', t: Date.now(), version: reclaim4hLib.VERSION, switches: rc4Switches(), ...row }); } catch (e) { /* journal only */ } }
   async function reclaim4hStep(now = Date.now()) {
-    const D = await rc4Bars(now); if (!D || !D.bars5.length) return null;
+    const D = await rc4Bars(now); if (!D) return null;
+    if (D.stale) return 'stale';   // the closed 5m candle's last 1m bar never arrived: no signal (reclaim4h_stale row written once)
+    if (!D.bars5.length) return null;
     const last = D.bars5[D.bars5.length - 1];
     if (last.t + 300000 > now) return null;
     const st = rc4State();
@@ -3950,9 +3961,14 @@ async function main() {
     log(`SIGNAL: ${side} MARKET reclaim4h Entry ${d.kind} (${contracts}x: ${legs.leg1} at T1${legs.leg2 ? `, ${legs.leg2} at T2` : ''}${legs.runner ? `, ${legs.runner} break-even runner` : ''}) entry~${px.toFixed(2)} stop=${d.stop.toFixed(2)} T1=${d.t1.price.toFixed(2)} (${d.t1.name}) T2=${d.t2 ? d.t2.price.toFixed(2) + ' (' + d.t2.name + ')' : 'none'} 4H open ${d.h4Open} trend ${d.trend}`);
     signalPushArm(`Reclaim entry: ${side} ${contracts}x (Entry ${d.kind})`, `entry~${px.toFixed(2)} stop ${d.stop.toFixed(2)} T1 ${d.t1.price.toFixed(2)} (${d.t1.name}) T2 ${d.t2 ? d.t2.price.toFixed(2) + ' (' + d.t2.name + ')' : 'none'}; 4H open ${d.h4Open}`, { tags: 'moneybag' });
     const before = LIVE ? stateMachine.entryOrderId : null;
+    st.entries += 1; rc4Save();   // counted BEFORE the order call (a crash after the send can never allow a 3rd entry); given back below only when no order was placed
+    try {
     await takeEntry(d.dir, 'MARKET', px, d.stop, d.t1.price, t2, 'reclaim4h', d.kind, null, contracts, { isIntrabar: false, reclaim4h: rec },
       { path: 'reclaim4h-' + d.kind, entryWhy: `4H reclaim Entry ${d.kind} (${d.kind === 'A' ? 'expansion close past the reclaim candle' : 'continuation after the retest'})`, stopBasis: { kind: 'reclaim-candle', rawStop: d.stop }, stopEntryRef: px, stopFloor: null, target1Points: Math.abs(d.t1.price - px), t2BasisPoints: null, structTarget: null, t2Multiple: null, asiaStruct: null, goalUsd: null, offPeak: false, mac: lastMac || {}, lv: lastLv || {}, sig, refPrice: px });
-    if (LIVE && stateMachine.phase !== 'FLAT' && stateMachine.entryOrderId != null && stateMachine.entryOrderId !== before) { st.entries += 1; rc4Save(); }
+    } finally {
+      const placed = LIVE && stateMachine.phase !== 'FLAT' && stateMachine.entryOrderId != null && stateMachine.entryOrderId !== before;
+      if (!placed) { st.entries = Math.max(0, st.entries - 1); rc4Save(); }
+    }
     return 'entered';
   }
   // every poll while a reclaim4h trade is open: MFE / MAE, the 4H close, and (once per closed 5m candle after the signal candle) the open-failure exit
@@ -3969,6 +3985,7 @@ async function main() {
       return sm.sessionFlatten(r.exitDecision.reason, '4h-close');
     }
     const D = await rc4Bars(now); if (!D) return null;
+    if (D.stale) { try { sm.saveState(); } catch (e) { /* the next change saves */ } return 'stale'; }   // not judged on a candle without its last 1m bar; lastBarT unchanged, so the next read checks it
     for (const b of D.bars5) {
       if (b.t < r.signalBarT + 300000 || b.t + 300000 > now || (r.lastBarT != null && b.t <= r.lastBarT)) continue;
       r.lastBarT = b.t;

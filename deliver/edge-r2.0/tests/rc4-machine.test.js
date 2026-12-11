@@ -50,7 +50,7 @@ async function open(x, r, n = 5, fillPx = 20003) { B.fillPx = fillPx;
     ok(x.sm.phase === 'LEG23_OPEN' && s.length === 1 && s[0].size === 2 && s[0].stopPrice === 20003 && B.orders.filter(o => o.limitPrice != null).length === 0 && x.sm.leg3StopOrderId != null, '2b after TP1: the 2x runner has a break-even stop only');
     // reclaim failed after TP1: the verified exit labelled reclaim-failed
     const r = await x.sm.sessionFlatten('a 5m close at 19985 back through the 4H open 19990', 'reclaim-failed');
-    ok(r === 'sent' && net() === 0 && x.sm.flattenKind === 'reclaim-failed' && x.codes().includes('RECLAIM_FAILED_EXIT') && x.rows('reclaim4h_flatten')[0].kind === 'reclaim-failed', '2c reclaim-failed: stop cancelled verified, market exit, labelled');
+    ok(r === 'sent' && net() === 0 && x.sm.flattenKind === 'reclaim-failed' && x.codes().includes('RECLAIM_FAILED_EXIT') && x.rows('reclaim4h_flatten')[0].kind === 'reclaim-failed' && x.rows('reclaim4h_flatten')[0].switches && x.rows('reclaim4h_flatten')[0].switches.mode === 'live' && x.rows('reclaim4h_flatten')[0].switches.trendTemplate === 'on' && x.rows('reclaim4h_flatten')[0].switches.legacySetups === 'off', '2c reclaim-failed (row carries the switches): stop cancelled verified, market exit, labelled');
     await x.sm.tick(); const ex = x.rows('reclaim4h_exit')[0]; ok(x.sm.phase === 'FLAT' && ex && ex.exitReason === 'T1+reclaim-failed', '2d flat confirmed; exit row T1+reclaim-failed'); }
   // 3 open failure before TP1, and the 4H close
   { resetB(); const x = mk(); await open(x, rec()); await x.sm.sessionFlatten('x', 'reclaim-failed'); await x.sm.tick();

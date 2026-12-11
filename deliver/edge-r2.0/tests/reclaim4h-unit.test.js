@@ -93,4 +93,33 @@ function run(bars, params = { trendTemplate: 'off' }, seed = null) { const e = R
   const cont = R.createEngine({ trendTemplate: 'on' }); cont.step({ t: prev[0].start, o: 90, h: 101, l: 89, c: 100 }, { start: prev[0].start, end: W0 }); const ph = b.map(x => cont.step(x, R.h4Window(x.t)).ph);
   let same = true; for (let k = 0; k < b.length; k++) { const ev = R.evaluate({ candles: prev, bars5: b.slice(0, k + 1), params: { trendTemplate: 'on' } }); if (ev.state.ph !== ph[k]) same = false; }
   ok(same, 'evaluate() from scratch at every bar = the continuous engine (restart gives the same phase)'); }
-console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+// reviewer MUST (P1): a candle list whose bars start after the first 4H window's start (the last 1500 1m bars) drops that partial candle, so it never replaces the complete 15m-built one
+{ const full = [], part = []; for (let t = W0 - 4 * 3600000; t < W0 + 4 * 3600000; t += 60000) { const b = { t, o: 100, h: t < W0 - 3 * 3600000 ? 120 : 101, l: 99, c: 100, v: 1 }; full.push(b); if (t >= W0 - 2 * 3600000) part.push(b); }
+  const now = W0 + 4 * 3600000, c15 = R.candles4h(full, now), c1 = R.candles4h(part, now), m = R.mergeCandles(c15, c1);
+  ok(c1.length === 1 && c1[0].start === W0 && !('first' in c1[0]), 'P1: candles4h drops the partial first candle of a list (no helper field left)');
+  ok(m.length === 2 && m[0].start === W0 - 4 * 3600000 && m[0].h === 120, 'P1: the merge keeps the complete 15m-built candle (its high 120 survives)'); }
+// reviewer SHOULD (b): the 1m read behind every 5m close (createBarReader)
+(async () => {
+  const C = W0 + 12 * 300000, NEED = C - 60000;   // a 5m close and its last 1m bar
+  const m1At = (upTo, skip = null) => { const o = []; for (let t = C - 30 * 60000; t <= upTo; t += 60000) if (t !== skip) o.push({ t, o: 1, h: 1, l: 1, c: 1, v: 1 }); return o; };
+  function mk(feeds) { const calls = [], stale = []; let i = 0; const r = R.createBarReader({ fetch1m: async () => { calls.push(i); return feeds[Math.min(i++, feeds.length - 1)]; }, onStale: x => stale.push(x) }); return { r, calls, stale }; }
+  { const { r, calls } = mk([m1At(C)]);   // m1At(C) also holds the forming bar C (as includePartialBar)
+    ok(await r.read(C + 1000) === null && calls.length === 0, 'reader: no read before the 2 s settle');
+    const d = await r.read(C + 2500); ok(d && d.stale === false && d.tries === 1 && calls.length === 1 && d.m1[d.m1.length - 1].t === NEED, 'reader: last 1m bar present at +2.5 s -> one read, not stale, forming bar dropped');
+    ok(await r.read(C + 200000) === d && calls.length === 1, 'reader: the bucket is read once (cached for the 5m)'); }
+  { const { r, calls, stale } = mk([m1At(NEED - 60000), m1At(NEED - 60000)]);
+    ok(await r.read(C + 2500) === null && calls.length === 1, 'reader: last 1m bar missing on the first read -> no data yet');
+    ok(await r.read(C + 6000) === null && calls.length === 1, 'reader: no second read before +10 s');
+    const d = await r.read(C + 10500); ok(d && d.stale === true && d.tries === 2 && calls.length === 2, 'reader: still missing at the +10 s re-read -> stale');
+    ok(stale.length === 1 && stale[0].needT === NEED && stale[0].closeAt === C && stale[0].tries === 2 && stale[0].lastT === NEED - 60000, 'reader: onStale once with the missing bar time (the stale journal row)');
+    await r.read(C + 30000); await r.read(C + 290000); ok(calls.length === 2 && stale.length === 1, 'reader: no more reads and no second stale row in that bucket');
+    const n = await r.read(C + 300000 + 2500); ok(n === null && calls.length === 3, 'reader: the next 5m bucket starts a fresh read'); }
+  { const { r, calls, stale } = mk([m1At(NEED - 60000), m1At(C)]);
+    await r.read(C + 2100); const d = await r.read(C + 10100); ok(d && d.stale === false && d.tries === 2 && calls.length === 2 && stale.length === 0, 'reader: missing then present at the re-read -> not stale'); }
+  { const { r, calls } = mk([m1At(C, NEED), m1At(C, NEED)]);   // a later (forming) bar does not stand in for the missing one
+    await r.read(C + 12000); const d = await r.read(C + 14000); ok(d && d.stale === true && calls.length === 2, 'reader: first read already past +10 s and missing -> the re-read comes on the next call, then stale'); }
+  { // the executor wiring: a stale bucket gives no signal and no open-failure check (source)
+    const src = require('fs').readFileSync(path.resolve(process.argv[2] || '.', 'live-executor.js'), 'utf8');
+    ok(/reclaim4hLib\.createBarReader\(/.test(src) && /type: 'reclaim4h_stale'/.test(src) && /if \(D\.stale\) return 'stale';/.test(src) && /if \(D\.stale\) \{ try \{ sm\.saveState\(\);/.test(src), 'executor: rc4Bars reads through createBarReader; stale = reclaim4h_stale row, no signal, no open-failure judgement'); }
+  console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})();

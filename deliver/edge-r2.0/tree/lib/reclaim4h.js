@@ -49,10 +49,11 @@ function candles4h(bars, nowMs = Infinity) {
   for (const b of bars) {
     if (!b || !Number.isFinite(b.t)) continue;
     const w = h4Window(b.t);
-    if (!cur || cur.start !== w.start) { cur = { start: w.start, end: w.end, o: b.o, h: b.h, l: b.l, c: b.c }; out.push(cur); }
+    if (!cur || cur.start !== w.start) { cur = { start: w.start, end: w.end, o: b.o, h: b.h, l: b.l, c: b.c, first: b.t }; out.push(cur); }
     else { cur.h = Math.max(cur.h, b.h); cur.l = Math.min(cur.l, b.l); cur.c = b.c; }
   }
-  return out.filter(x => x.end <= nowMs);
+  // the list's first candle is partial when the bars begin after its start (e.g. the last 1500 1m bars): dropped, so it never overrides a complete candle
+  return out.filter((x, i) => x.end <= nowMs && !(i === 0 && x.first > x.start)).map(({ first, ...x }) => x);
 }
 // merge candle lists by start; later lists win (1m-built over 15m-built)
 function mergeCandles(...lists) { const m = new Map(); for (const l of lists) for (const c of l || []) m.set(c.start, c); return [...m.values()].sort((a, b) => a.start - b.start); }
@@ -239,4 +240,29 @@ function legsFor(n, hasT2) { if (!(n >= 1)) return null; const leg1 = Math.max(1
 // open failure: a closed 5m bar closes more than 1 tick back through the 4H open against the trade
 function openFailed({ dir, h4Open, close5m, tol = DEFAULTS.tol }) { return dir === 1 ? close5m < h4Open - tol : close5m > h4Open + tol; }
 
-module.exports = { VERSION, DEFAULTS, h4Window, ptMinutes, tradeDay, sessionOf, fiveFromOne, candles4h, mergeCandles, atr14, judgeTrend, trendOf, createEngine, evaluate, levelsAt, pickTargets, prevDayOf, levelsBetween, decide, legsFor, openFailed };
+// ---------- the per-5m 1m read (reviewer SHOULD b): the closed 5m candle is judged only when its LAST 1m bar is in the read ----------
+// createBarReader({ fetch1m, onStale }): read(now) -> null (not yet / waiting for the re-read) | { m1, stale, tries, needT }. The fetch is injected (no I/O here).
+// First read at >= settleMs after the 5m close; when the closed 5m's last 1m bar (close - 1 min) is missing, ONE re-read at >= retryMs after the close;
+// still missing = stale (onStale called once, the caller computes no signal for that candle). The result is kept for the rest of the 5m bucket.
+function createBarReader({ fetch1m, onStale = null, settleMs = 2000, retryMs = 10000 } = {}) {
+  const mem = { bucket: null, data: null, tries: 0 };
+  async function read(now) {
+    const bucket = Math.floor(now / M5), close = bucket * M5, needT = close - 60000;
+    if (mem.bucket === bucket && mem.data) return mem.data;
+    if (mem.bucket !== bucket) { mem.bucket = bucket; mem.data = null; mem.tries = 0; }
+    if (now - close < settleMs) return null;   // give the closing 1m bar time to settle
+    if (mem.tries === 1 && now - close < retryMs) return null;   // missing on the first read: wait for the one re-read
+    const raw = await fetch1m();
+    if (mem.bucket !== bucket) return null;   // a newer bucket started while this read was out
+    mem.tries += 1;
+    const m1 = (Array.isArray(raw) ? raw : []).filter(b => b && Number.isFinite(b.t) && b.t + 60000 <= now);
+    const present = m1.some(b => b.t === needT);
+    if (!present && mem.tries < 2) return null;
+    mem.data = { m1, stale: !present, tries: mem.tries, needT };
+    if (!present && onStale) { try { onStale({ bucket, closeAt: close, needT, tries: mem.tries, lastT: m1.length ? m1[m1.length - 1].t : null, now }); } catch (e) { /* the caller's row only */ } }
+    return mem.data;
+  }
+  return { read, mem };
+}
+
+module.exports = { VERSION, createBarReader, DEFAULTS, h4Window, ptMinutes, tradeDay, sessionOf, fiveFromOne, candles4h, mergeCandles, atr14, judgeTrend, trendOf, createEngine, evaluate, levelsAt, pickTargets, prevDayOf, levelsBetween, decide, legsFor, openFailed };
