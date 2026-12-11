@@ -20,7 +20,11 @@ What it is, plainly:
   The installer changes only the bot's files. It does not touch the service files, your memory settings or config-local.json.
   It restarts the phone server only if you come from r1.7 or r1.6 (it says so before YES); from r1.8 it does not.
 
-Checked: @@CHECKED@@
+Checked so far by the BUILDER desk only (the independent reviewer desk signs off before this reaches you):
+  the engine gives the same 88 signals as the study's X-14 port on the 11 saved days; replay of 11/05 through a stand-in broker placed
+  the three expected trades (19:40 short, 03:55 long, 12:30 short) with the expected stops and targets; 1 core / 961 MB / heap 493 /
+  99 MB journal: live in about 4 s, peak 289 MB; 3 hard kills mid-trade: each start came back LIVE and resumed the trade; install over
+  r1.8, r1.7 and r1.6 twice plus rollback on stand-ins: 79 of 79 checks pass. Not run: real systemd, real PowerShell, the real broker.
 
 INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put MacBot-edge-r2.0.zip in Downloads, open PowerShell:
 
