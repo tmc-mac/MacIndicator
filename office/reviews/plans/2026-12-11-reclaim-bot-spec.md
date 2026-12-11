@@ -39,5 +39,11 @@ Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle"
 - Late: 3 or more levels broken since the 4H open.
 - No level in the trade direction.
 
-## Open item
-- Stops beyond the 4H extreme are wide (12/10 study median about 91 pts). Mac decides how the per-trade risk cap and the 3-contract minimum apply to them.
+## Sizing (Mac 12/11: "I want our sizing to be consistent ... I can't judge our trade results with varying size")
+- **3 contracts on every trade, every setup.** No sizing by stop or by grade. One contract comes off at each of T1, T2 and T3.
+- **L1/S1 stop:** beyond the 4H extreme, with a hard cap of 150 pts. If the extreme is farther away, the stop sits 150 pts from entry: a worst case of $900 at 3 MNQ.
+  - Basis: 12/10 study, 47 reclaims, 4H-extreme stop.
+  - Median width 91 pts; 15 of 47 were wider than 150.
+  - 0 full stops: the 5m close back through the 4H open exited every losing trade first (adverse excursion median 24 pts, p90 54).
+- The per-trade $ cap applies to the capped stop (3 x 150 x $2 = $900). The old $250 cap does not apply to reclaim trades.
+- Applies to the $150K practice account (MLL $4,500). A $50K combine (MLL $2,000) needs a new decision before going live there.
