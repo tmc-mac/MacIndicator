@@ -1,0 +1,70 @@
+MAC - INSTALL "EDGE r2.0" (executor 9230382b)   the bot trades the 4H reclaim
+=======================================================================================================
+Works on the build you have now: edge r1.8 (executor 9d5bae71 + the r1.8 phone server), edge r1.7 (9d5bae71) or edge r1.6
+(26089560). Anything else it finds = STOP before it asks YES, nothing changed. <server> and <bot dir> are the ones you always use.
+
+What it is, plainly:
+  A TRADING CHANGE (your call, 12/10). From its first start the bot trades ONE setup, the 4H reclaim, exactly as your
+  indicator reads it on closed 5m candles:
+  - the 4H trend sets the extreme side; after the extreme (it can be a wick with the trend) a 5m close back over the 4H open
+    is the RECLAIM; the bot buys / sells at market on the close past the reclaim candle (Entry A) or on the continuation after
+    a retest of the open (Entry B);
+  - stop: the reclaim candle's far side plus 1 point; size by your $ risk cap as today (a stop too wide for 1 contract = skipped);
+  - half the contracts at T1 (the next level), the rest at T2 with a break-even stop once T1 fills;
+  - it gets out at market on the first 5m close back through the 4H open ("reclaim failed"), and at the 4H close;
+  - no 1.5R rule. It skips a signal (and writes why) when 3+ levels sit between the open and the entry, under 15 min are
+    left in the 4H, there is no T1 level, it is already in a trade, the 4H already had 2 reclaim entries, or your existing
+    day / session rules say no (daily floor, morning hold, NY-open, Asia blackout 15:00-17:00 PT, session close, pause).
+  - The OLD setups (level touches, 30m / 1H / 4H open entries, MAC, wave) place NO order any more (switch below).
+  Phone pushes: one on each reclaim entry (side, entry, stop, T1, T2) and one on each exit. Health alerts as before.
+  The installer changes only the bot's files. It does not touch the service files, your memory settings or config-local.json.
+  It restarts the phone server only if you come from r1.7 or r1.6 (it says so before YES); from r1.8 it does not.
+
+Checked: @@CHECKED@@
+
+INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put MacBot-edge-r2.0.zip in Downloads, open PowerShell:
+
+0) Quick pre-check of your settings file (it must print nothing, or only a number below 25):
+  ssh root@<server> "grep -o 'stopPts[^,}]*' <bot dir>/config-local.json"
+
+1) Check the file:
+  cd $env:USERPROFILE\Downloads
+  Get-FileHash .\MacBot-edge-r2.0.zip
+     (must start with B6209C8E)
+
+2) Copy it up and unpack:
+  scp .\MacBot-edge-r2.0.zip root@<server>:/root/
+  ssh root@<server> "mkdir -p /root/edge20 && cd /root/edge20 && python3 -m zipfile -e /root/MacBot-edge-r2.0.zip . && ls MacBot-edge-r2.0"
+
+3) Install (type YES when asked):
+  ssh -t root@<server> "cd /root/edge20/MacBot-edge-r2.0 && MACBOT_DIR=<bot dir> bash install-edge.sh tree"
+     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor 9230382b" and "DONE".
+     KEEP THE ROLLBACK LINE IT PRINTS. It also prints which build it replaced ("baseline replaced: edge r1.8", r1.7 or r1.6).
+     If it says STOP before YES, nothing was changed: send me the lines. Running it a second time always STOPs ("already on edge r2.0").
+     If a step fails halfway it undoes itself and prints UNDO then DONE on the old build: send me the lines.
+     If the window closes or the connection drops DURING step 3, do NOT run it again. The bot may be STOPPED (not trading) until
+     we fix it. Run  ssh root@<server> "ls -d <bot dir>/../.edge20-backup-*"  and send me the output at once.
+
+4) Check (wait 2 min):
+  ssh root@<server> "journalctl -u mac-bot-live --since '-5 min' --no-pager | grep -E 'session stamp|\[reclaim4h\]|Entering live loop|FATAL' | tail -8"
+     You want: "executor 9230382b", the line "[reclaim4h] ... 4H reclaim setup LIVE (trend template on); old setups OFF",
+     "Entering live loop", no FATAL. Watch the first session live as always. Reclaim rows in the journal:
+  ssh root@<server> "grep -c reclaim4h_signal <bot dir>/trade-journal-MNQ.jsonl"
+
+SWITCHES (flat only, except show; each change restarts the bot once, checks its start line, and puts the file back by itself if anything is off):
+  ssh -t root@<server> "MACBOT_DIR=<bot dir> bash <bot dir>/tools/set-reclaim4h.sh show"        (prints the settings, no restart)
+  ... set-reclaim4h.sh record      the bot WRITES every reclaim signal but places NO order
+  ... set-reclaim4h.sh off         the reclaim setup does nothing at all
+  ... set-reclaim4h.sh live        back to trading the reclaim (the default)
+  ... set-reclaim4h.sh legacy-on   the OLD setups trade again (as r1.8)      ... legacy-off  they place no order (the default)
+  ... set-reclaim4h.sh trend-off   the extreme side from the first 5m close instead of the 4H trend   ... trend-on (default)
+  ... set-reclaim4h.sh clear       removes every line it wrote: back to the defaults (live, trend on, old setups off)
+  Example: ssh -t root@<server> "MACBOT_DIR=<bot dir> bash <bot dir>/tools/set-reclaim4h.sh record"
+
+ROLLBACK (flat first). The backup folder remembers which build it replaced and puts back exactly that one.
+  If you ever used set-reclaim4h.sh (anything but show), FIRST run
+  ssh -t root@<server> "MACBOT_DIR=<bot dir> bash <bot dir>/tools/set-reclaim4h.sh clear"
+  because r1.8 and older REFUSE to start with those lines (the rollback stops by itself and says so, nothing changed). Then:
+  ssh -t root@<server> "bash <BACKUP-FOLDER>/rollback-edge.sh <BACKUP-FOLDER>"
+  (the exact line, with the folder filled in, is the one step 3 printed). The small file reclaim4h-state-MNQ.json stays
+  behind after a rollback; the old builds ignore it.
