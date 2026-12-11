@@ -56,3 +56,14 @@ Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle"
 - No new entry with 15 min or less left in the 4H.
 - Daily loss stop, news wait, manual pause.
 - Not in the extreme zone, no counter-trend, a target level must exist.
+
+## Level entries L2/L3 (Mac 12/11: option 1, a limit at the level)
+- After a 15m close beyond a level (acceptance), rest a limit at that level for 3 contracts: a buy limit for longs, a sell limit for shorts.
+- Stop: beyond the low (long) / high (short) of the 15m acceptance candle, capped at 150 pts from the level.
+- Early exit: a 15m close back through the level.
+- Cancel the resting limit if any of these happens:
+  - price reaches the next level without a retest (a new acceptance there re-arms at that level);
+  - the direction flips;
+  - an entry window or the 15-min filter starts;
+  - another position opens.
+- Shadow row: journal what the confirmed-retest entry (option 2) would have done on the same setup, so the two can be compared after 20 trades.
