@@ -16,7 +16,7 @@
 
 ## Review fixes (reviewer FIX-FIRST, 12/11)
 - MUST (P1): the 4H candle list built from the last 1500 1m bars starts inside a 4H window; that first, partial candle is now dropped (`candles4h`), so it never replaces the complete candle built from the 15m history and can no longer flip the trend T. Live-merge parity (the feed exactly as the bot builds it): 88 / 88 trend on, 82 / 82 trend off, 0 field differences; without the fix: 6 differences with trend on.
-- SHOULD (b): the 1m read after each 5m close must contain that 5m candle's last 1m bar; if not, one re-read at about +10 s; still missing = one `reclaim4h_stale` journal row (missing bar, reads, switches) and no signal (and no open-failure check) from that candle (`createBarReader` in lib/reclaim4h.js).
+- SHOULD (b): the 1m read after each 5m close must contain that 5m candle's last 1m bar; if not, one re-read at about +10 s; still missing = one `reclaim4h_stale` journal row (missing bar, reads, switches) and no signal (and no open-failure check) from that candle (`createBarReader` in lib/reclaim4h.js). A 5m with no 1m bar at all after the re-read is a halt (CME daily break, weekend): no row.
 - The per-4H entry count is saved BEFORE the order call (given back only when no order was placed), so a crash can never allow a 3rd entry in one 4H.
 - Startup log: with legacySetups off the `[lv1]` line says the levels-triggered entries are NOT TRADED and names the reclaim4h mode; the `[reclaim4h]` line names legacySetups.
 - `reclaim4h_flatten` rows carry the switches.

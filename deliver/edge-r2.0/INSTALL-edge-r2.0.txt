@@ -35,7 +35,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 1) Check the file:
   cd $env:USERPROFILE\Downloads
   Get-FileHash .\MacBot-edge-r2.0.zip
-     (must start with 7E874C2C)
+     (must start with 09AEEB6D)
 
 2) Copy it up and unpack:
   scp .\MacBot-edge-r2.0.zip root@<server>:/root/

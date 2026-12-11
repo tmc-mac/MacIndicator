@@ -243,7 +243,8 @@ function openFailed({ dir, h4Open, close5m, tol = DEFAULTS.tol }) { return dir =
 // ---------- the per-5m 1m read (reviewer SHOULD b): the closed 5m candle is judged only when its LAST 1m bar is in the read ----------
 // createBarReader({ fetch1m, onStale }): read(now) -> null (not yet / waiting for the re-read) | { m1, stale, tries, needT }. The fetch is injected (no I/O here).
 // First read at >= settleMs after the 5m close; when the closed 5m's last 1m bar (close - 1 min) is missing, ONE re-read at >= retryMs after the close;
-// still missing = stale (onStale called once, the caller computes no signal for that candle). The result is kept for the rest of the 5m bucket.
+// still missing = stale (onStale called once, the caller computes no signal for that candle). A 5m bucket with NO 1m bar after the re-read is a market halt
+// (the CME daily break, the weekend): no candle formed, not stale, no row. The result is kept for the rest of the 5m bucket.
 function createBarReader({ fetch1m, onStale = null, settleMs = 2000, retryMs = 10000 } = {}) {
   const mem = { bucket: null, data: null, tries: 0 };
   async function read(now) {
@@ -256,10 +257,11 @@ function createBarReader({ fetch1m, onStale = null, settleMs = 2000, retryMs = 1
     if (mem.bucket !== bucket) return null;   // a newer bucket started while this read was out
     mem.tries += 1;
     const m1 = (Array.isArray(raw) ? raw : []).filter(b => b && Number.isFinite(b.t) && b.t + 60000 <= now);
-    const present = m1.some(b => b.t === needT);
+    const present = m1.some(b => b.t === needT), empty = !m1.some(b => b.t >= close - M5 && b.t < close);
     if (!present && mem.tries < 2) return null;
-    mem.data = { m1, stale: !present, tries: mem.tries, needT };
-    if (!present && onStale) { try { onStale({ bucket, closeAt: close, needT, tries: mem.tries, lastT: m1.length ? m1[m1.length - 1].t : null, now }); } catch (e) { /* the caller's row only */ } }
+    const stale = !present && !empty;   // empty after the re-read = no trading in that 5m (halt): nothing to judge, not stale
+    mem.data = { m1, stale, empty, tries: mem.tries, needT };
+    if (stale && onStale) { try { onStale({ bucket, closeAt: close, needT, tries: mem.tries, lastT: m1.length ? m1[m1.length - 1].t : null, now }); } catch (e) { /* the caller's row only */ } }
     return mem.data;
   }
   return { read, mem };

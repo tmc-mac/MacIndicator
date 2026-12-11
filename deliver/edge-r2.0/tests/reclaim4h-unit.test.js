@@ -118,6 +118,9 @@ function run(bars, params = { trendTemplate: 'off' }, seed = null) { const e = R
     await r.read(C + 2100); const d = await r.read(C + 10100); ok(d && d.stale === false && d.tries === 2 && calls.length === 2 && stale.length === 0, 'reader: missing then present at the re-read -> not stale'); }
   { const { r, calls } = mk([m1At(C, NEED), m1At(C, NEED)]);   // a later (forming) bar does not stand in for the missing one
     await r.read(C + 12000); const d = await r.read(C + 14000); ok(d && d.stale === true && calls.length === 2, 'reader: first read already past +10 s and missing -> the re-read comes on the next call, then stale'); }
+  { const { r, calls, stale } = mk([m1At(C - 300000 - 60000), m1At(C - 300000 - 60000)]);   // the CME daily break / weekend: no 1m bar at all in the closed 5m
+    await r.read(C + 2500); const d = await r.read(C + 10500); ok(d && d.stale === false && d.empty === true && calls.length === 2 && stale.length === 0, 'reader: a 5m bucket with no 1m bar after the re-read = halt: not stale, no stale row');
+    const { r: r2, stale: st2 } = mk([m1At(C - 300000 - 60000)]); let rows = 0; for (let k = 0; k < 24; k++) { const c = C + k * 300000; await r2.read(c + 2500); await r2.read(c + 10500); } ok(st2.length === 0, 'reader: a 2-hour halt writes no stale row'); }
   { // the executor wiring: a stale bucket gives no signal and no open-failure check (source)
     const src = require('fs').readFileSync(path.resolve(process.argv[2] || '.', 'live-executor.js'), 'utf8');
     ok(/reclaim4hLib\.createBarReader\(/.test(src) && /type: 'reclaim4h_stale'/.test(src) && /if \(D\.stale\) return 'stale';/.test(src) && /if \(D\.stale\) \{ try \{ sm\.saveState\(\);/.test(src), 'executor: rc4Bars reads through createBarReader; stale = reclaim4h_stale row, no signal, no open-failure judgement'); }
