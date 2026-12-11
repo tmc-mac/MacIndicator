@@ -49,3 +49,10 @@ Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle"
 
 ## Filters removed (Mac 12/11: "I want to make sure we are not including filters that are refraining us from getting in good trades")
 - The late filter (3+ levels in) is removed. An entry at a level is never late.
+- Max 2 trades per 4H is removed; one position at a time remains (Mac 12/11).
+
+## Filters kept (Mac 12/11)
+- Old entry windows (Asia blackout, morning hold 05:25-07:10 PT, NY open, session close).
+- No new entry with 15 min or less left in the 4H.
+- Daily loss stop, news wait, manual pause.
+- Not in the extreme zone, no counter-trend, a target level must exist.
