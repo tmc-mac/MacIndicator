@@ -1,0 +1,43 @@
+# Reclaim bot spec (edge r2.x), Mac 12/11
+
+Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle" and "4HR Expansion & Levels V3". The guides are Mac's private study material and are not stored in this public repo.
+
+## Roles of the timeframes
+- **4H gives the direction; the bot never waits for a 4H close to trade.**
+  - Direction = the previous 4H candle's direction (P4H body color).
+  - Exception: the current 4H engulfs the P4H the other way with a 15m close beyond the P4H far extreme. That is an obvious reversal, and direction flips at once (L5/S5).
+  - **No counter-trend trades.**
+- **Levels** are where reactions are read: MO, PMH, PML, WO, PWH, PWL, DO (3 PM PT), PDH, PDL, PDC; Asia, London and NY open, high and low; the 4H open; P4H high, low, body open and body close; the 1H open, high and low; the 30m and 15m opens.
+  - Target = the nearest level in the trade direction, whatever its timeframe.
+- **5m close** confirms the 4H open reclaim.
+- **15m close** confirms everything at a level: break and hold, retest and hold, sweep and reclaim, engulf.
+- **1H** in the same direction is confluence (tagged "aligned"). It is never an entry on its own.
+
+## Longs (shorts are the mirror)
+| Id | Setup | Trigger | Stop | Target |
+|---|---|---|---|---|
+| L1 | 4H open reclaim | P4H bullish; the current 4H dips below its open first; a 5m close back above the 4H open | **beyond the 4H extreme** (the current 4H low − buffer) | next level up |
+| L2 | Missed reclaim | 15m close above a level, a retest of it, then a 15m close back above it | below the retest low | next level |
+| L3 | Level to level | L2 repeated at each new level while the expansion continues | below the retest low | next level |
+| L4 | Sweep and reclaim | a wick below a level, then a 15m close back above it | below the sweep low | next level |
+| L5 | Engulf reversal | P4H bearish; the current 4H trades below the P4H low, then a 15m close above the P4H high; direction flips to bull | below the 15m trigger candle | next level; L2/L3 continue from there |
+| L6 | 1H confluence | the 1H has reclaimed its own open the same way | tag only | - |
+
+## Managing an open trade
+- Part off at each level reached.
+- Stop trailed just past the last level that broke and held.
+- The rest rides to the level of interest, **past the 4H close if needed**.
+- Exit early on:
+  - L1: a 5m close back through the 4H open;
+  - L2–L5: a 15m close back through the entry level.
+
+## No trade
+- Against the P4H direction, except an L5/S5 engulf.
+- The 4H is still making its extreme, or a retest falls back into the extreme zone.
+- Rejection only, or chop at a level with no 15m close.
+- Between levels with no retest (chasing).
+- Late: 3 or more levels broken since the 4H open.
+- No level in the trade direction.
+
+## Open item
+- Stops beyond the 4H extreme are wide (12/10 study median about 91 pts). Mac decides how the per-trade risk cap and the 3-contract minimum apply to them.
