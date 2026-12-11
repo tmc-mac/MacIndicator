@@ -36,7 +36,6 @@ Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle"
 - The 4H is still making its extreme, or a retest falls back into the extreme zone.
 - Rejection only, or chop at a level with no 15m close.
 - Between levels with no retest (chasing).
-- Late: 3 or more levels broken since the 4H open.
 - No level in the trade direction.
 
 ## Sizing (Mac 12/11: "I want our sizing to be consistent ... I can't judge our trade results with varying size")
@@ -47,3 +46,6 @@ Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle"
   - 0 full stops: the 5m close back through the 4H open exited every losing trade first (adverse excursion median 24 pts, p90 54).
 - The per-trade $ cap applies to the capped stop (3 x 150 x $2 = $900). The old $250 cap does not apply to reclaim trades.
 - Applies to the $150K practice account (MLL $4,500). A $50K combine (MLL $2,000) needs a new decision before going live there.
+
+## Filters removed (Mac 12/11: "I want to make sure we are not including filters that are refraining us from getting in good trades")
+- The late filter (3+ levels in) is removed. An entry at a level is never late.
