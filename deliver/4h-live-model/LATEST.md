@@ -1,6 +1,8 @@
 # 4H Live Model: latest version
 
-**Current: v4.1** (12/11): adds three things on top of v4.0.9, the previous reference version. (1) The 4H trend sets the extreme side; the trend flips only on an opposite engulf. (2) A wick of 2 pts or more against the trend counts as the extreme. (3) Late = 3 or more levels in. File: `deliver/4h-live-model/v4.0/4H-Live-Model-v4.0.pine`. Commit 56fb69a. v4.0.9 (commit 78e235a) is the version Mac confirmed on the chart on 12/10; v4.1 is not chart-checked yet.
+**Current: v4.2** (12/13): the extreme side follows the previous 4H body color (Mac 12/11 rule, the same as the reclaim bot); the setting 'Direction (extreme side) from' restores v4.1's engulf trend. Not compile-checked by Team Mac (TradingView tool limits); Mac's Save compiles it.
+
+**Previous: v4.1** (12/11): adds three things on top of v4.0.9, the previous reference version. (1) The 4H trend sets the extreme side; the trend flips only on an opposite engulf. (2) A wick of 2 pts or more against the trend counts as the extreme. (3) Late = 3 or more levels in. File: `deliver/4h-live-model/v4.0/4H-Live-Model-v4.0.pine`. Commit 56fb69a. v4.0.9 (commit 78e235a) is the version Mac confirmed on the chart on 12/10; v4.1 is not chart-checked yet.
 
 - It is built on Mac's v3.3 and keeps everything in it: the side candles, the path line, the levels, the dashboard and the alerts. `v4.0/basis-v3.3.pine` is that basis.
 - It adds:

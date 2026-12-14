@@ -1,5 +1,6 @@
 //@version=5
-// 4H LIVE MODEL v4.1 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// v4.2: the extreme side follows the PREVIOUS 4H body color (Mac 12/11, same rule as the reclaim bot); setting 'Direction from' restores the v4.1 engulf trend.
+// 4H LIVE MODEL v4.2 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
 // v4.1: wick extreme with the trend (a push of 2+ pts against the trend, then a close with it = reclaim); late = 3+ levels in.
 // v4.1: the 4H TREND sets the extreme side (Mac 12/10). It flips only on an engulf of the previous 4H the opposite way;
 // a close with the trend at the open is not an extreme. The phone shows the trend beside the 4H close.
@@ -549,6 +550,7 @@ rcTgtOn  = input.bool(true, "Draw T1 / T2 targets on the reclaim side", group = 
 rcRtPts  = input.float(5.0, "Retest zone around the 4H open (points)", minval = 0, step = 0.25, group = grpRc)
 rcZonePct = input.float(35, "NO TRADE reads 'back in the extreme zone' when price is in this part of the extreme leg nearest the extreme (%)", minval = 5, maxval = 100, step = 5, group = grpRc)
 rcMinLeg = input.float(2.0, "Minimum extreme leg before a reclaim counts (points)", minval = 0, step = 0.25, group = grpRc)
+rcDirS   = input.string("P4H color", "Direction (extreme side) from", options = ["P4H color", "Engulf trend (v4.1)"], group = grpRc, tooltip = "P4H color (Mac 12/11): trade the side of the previous 4H body; an engulf of it the other way shows as REVERSAL. Engulf trend: v4.1 running trend that flips only on a 4H engulf.")
 rcEngTk  = input.int(4, "Engulf: the 4H open may sit this many ticks past the previous body edge", minval = 0, maxval = 40, group = grpRc)
 rcAlert  = input.bool(true, "Alert on every 4H phase change (Any alert() function call)", group = grpRc)
 
@@ -556,7 +558,7 @@ rcAlert  = input.bool(true, "Alert on every 4H phase change (Any alert() functio
 // Phases: 1 OPEN, 2 EXTREME, 3 RECLAIM (a confirmation candle CLOSED back beyond the open), 4 EXPANSION (a close past the
 // reclaim candle's high / low), 5 RETEST (back at the open after leaving it, still closing on the reclaim side; a close past
 // the retest's high / low = CONTINUATION, back to 4), 6 NO TRADE (closed back through the open; a new extreme resets to 2).
-f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol) =>
+f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol, simple bool p4dir) =>
     var float O = na
     var float H = na
     var float L = na
@@ -584,7 +586,10 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
         if not na(O)
             // v4.1 4H TREND (Mac 12/10): it changes only when a 4H candle engulfs the previous 4H body the opposite way;
             // a continuation or a correction keeps it. Unset (0) until the first engulf, seeded from the first closed candle's color.
-            if not na(pO)
+            if p4dir
+                // v4.2 (Mac 12/11): direction = the previous 4H body color; a doji leaves it unset (either side)
+                T := lastC > O + tol ? 1 : lastC < O - tol ? -1 : 0
+            else if not na(pO)
                 float tbt = math.max(pO, pC)
                 float tbb = math.min(pO, pC)
                 if O >= tbt - etol and lastC < tbb
@@ -696,14 +701,14 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
     [ph, dir, O, ext, rcl, rtX, nR, phT, cont, inZ, drv, eng, tS, zE, time_close, T]
 
 f_rcEngC(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol) =>
-    [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15] = f_rcEng(tol, rtz, zp, leg0, etol)
+    [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15] = f_rcEng(tol, rtz, zp, leg0, etol, rcDirS == "P4H color")
     [a0[1], a1[1], a2[1], a3[1], a4[1], a5[1], a6[1], a7[1], a8[1], a9[1], a10[1], a11[1], a12[1], a13[1], a14[1], a15[1]]
 
 string rcTf = confTF == "3m" ? "3" : "5"
 bool rcLtf = chSec >= confSec
 float rcTol = syminfo.mintick
 // chart at or above the confirmation timeframe: the newest CLOSED confirmation candle inside the chart bar
-[xPh, xDir, xO, xExt, xRcl, xRt, xNR, xPhT, xCont, xZ, xDrv, xEng, xTS, xZE, xTc, xTr] = request.security_lower_tf(syminfo.tickerid, rcTf, f_rcEng(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick), ignore_invalid_timeframe = true)
+[xPh, xDir, xO, xExt, xRcl, xRt, xNR, xPhT, xCont, xZ, xDrv, xEng, xTS, xZE, xTc, xTr] = request.security_lower_tf(syminfo.tickerid, rcTf, f_rcEng(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick, rcDirS == "P4H color"), ignore_invalid_timeframe = true)
 // chart below it: the last closed confirmation candle ([1] with lookahead = confirmed values only)
 [cPh, cDir, cOr, cExt, cRcl, cRt, cNR, cPhT, cCont, cZ, cDrv, cEng, cTS, cZE, cTc, cTr] = request.security(syminfo.tickerid, rcTf, f_rcEngC(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick), lookahead = barmerge.lookahead_on)
 var int rPh = 0
