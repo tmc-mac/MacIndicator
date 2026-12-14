@@ -1,7 +1,8 @@
 //@version=5
+// v4.4: price action reads a real extreme (10% of the average 4H range) and flips the side when the other side runs a full leg and reclaims the open.
 // v4.3: default direction = PRICE ACTION: the first push away from the 4H open is the extreme; the reclaim of the open sets the side (Mac 12/14). The P4H color shows on the phone's bottom row.
 // v4.2: the extreme side follows the PREVIOUS 4H body color (Mac 12/11, same rule as the reclaim bot); setting 'Direction from' restores the v4.1 engulf trend.
-// 4H LIVE MODEL v4.3 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// 4H LIVE MODEL v4.4 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
 // v4.1: wick extreme with the trend (a push of 2+ pts against the trend, then a close with it = reclaim); late = 3+ levels in.
 // v4.1: the 4H TREND sets the extreme side (Mac 12/10). It flips only on an engulf of the previous 4H the opposite way;
 // a close with the trend at the open is not an extreme. The phone shows the trend beside the 4H close.
@@ -551,6 +552,7 @@ rcTgtOn  = input.bool(true, "Draw T1 / T2 targets on the reclaim side", group = 
 rcRtPts  = input.float(5.0, "Retest zone around the 4H open (points)", minval = 0, step = 0.25, group = grpRc)
 rcZonePct = input.float(35, "NO TRADE reads 'back in the extreme zone' when price is in this part of the extreme leg nearest the extreme (%)", minval = 5, maxval = 100, step = 5, group = grpRc)
 rcMinLeg = input.float(2.0, "Minimum extreme leg before a reclaim counts (points)", minval = 0, step = 0.25, group = grpRc)
+rcLegPct = input.float(10, "Price action: an extreme must reach this % of the average 4H range", minval = 0, maxval = 50, step = 1, group = grpRc, tooltip = "Pushes smaller than this are noise around the open, not the extreme. MNQ average 4H range is about 150-250 pts, so 10% = 15-25 pts.")
 rcDirS   = input.string("Price action (first extreme)", "Direction (extreme side) from", options = ["Price action (first extreme)", "P4H color", "Engulf trend (v4.1)"], group = grpRc, tooltip = "Price action (Mac 12/14): the first push away from the 4H open is the extreme, the reclaim of the open sets the side; the P4H color is shown beside it. P4H color (Mac 12/11): trade the side of the previous 4H body; an engulf of it the other way shows as REVERSAL. Engulf trend: v4.1 running trend that flips only on a 4H engulf.")
 rcEngTk  = input.int(4, "Engulf: the 4H open may sit this many ticks past the previous body edge", minval = 0, maxval = 40, group = grpRc)
 rcAlert  = input.bool(true, "Alert on every 4H phase change (Any alert() function call)", group = grpRc)
@@ -559,7 +561,7 @@ rcAlert  = input.bool(true, "Alert on every 4H phase change (Any alert() functio
 // Phases: 1 OPEN, 2 EXTREME, 3 RECLAIM (a confirmation candle CLOSED back beyond the open), 4 EXPANSION (a close past the
 // reclaim candle's high / low), 5 RETEST (back at the open after leaving it, still closing on the reclaim side; a close past
 // the retest's high / low = CONTINUATION, back to 4), 6 NO TRADE (closed back through the open; a new extreme resets to 2).
-f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol, simple int dmode) =>
+f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol, simple int dmode, simple float legPct) =>
     var float O = na
     var float H = na
     var float L = na
@@ -580,6 +582,8 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
     var bool away = false
     var int drvL = 0
     var int T = 0
+    var float avgR = na
+    var int nF = 0
     int t4e = time("240")
     int prevPh = ph
     bool nb = not na(t4e) and t4e != nz(tS, -1)
@@ -599,6 +603,8 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
                     T := 1
                 else if T == 0
                     T := lastC > O ? 1 : lastC < O ? -1 : 0
+            // v4.4: average 4H range (20-candle EMA) sizes the minimum extreme leg
+            avgR := na(avgR) ? H - L : avgR + (H - L - avgR) / 20.0
             pO := O
             pH := H
             pL := L
@@ -616,6 +622,7 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
         tS := t4e
         away := false
         drvL := 0
+        nF := 0
         phT := time_close
     else if not na(O)
         H := math.max(H, high)
@@ -624,12 +631,14 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
     // v4.3 (Mac 12/14): in Price action mode the extreme side comes from the path (the first push away from the open);
     // T (the P4H color) is shown, not used. "Once we reclaim that 4hr open the body is making itself."
     int Ts = dmode == 0 ? 0 : T
+    // v4.4: an extreme must be a real push: at least legPct of the average 4H range (and at least leg0 points)
+    float legE = dmode == 0 and not na(avgR) ? math.max(leg0, legPct * avgR) : leg0
     if not na(O)
         float extPrev = ext
         int cs = close > O + tol ? 1 : close < O - tol ? -1 : 0
         // v4.1: the extreme is on the side against the 4H trend; a close with the trend first is no extreme yet
-        if ph == 1 and Ts == 0 and cs != 0 and (cs == -1 ? H - O : O - L) >= leg0 and (cs == -1 ? H - O >= O - L : O - L >= H - O)
-            // v4.3 wick extreme, price-action mode: the first close is already back through the open after a push of leg0+ the other way
+        if ph == 1 and Ts == 0 and cs != 0 and (cs == -1 ? H - O : O - L) >= legE and (cs == -1 ? H - O >= O - L : O - L >= H - O)
+            // v4.3 wick extreme, price-action mode: the first close is already back through the open after a push of legE+ the other way
             dir := cs
             ph := 3
             nR += 1
@@ -639,8 +648,8 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
         else if ph == 1 and cs != 0 and (Ts == 0 or cs == -Ts)
             dir := Ts == 0 ? -cs : Ts
             ph := 2
-        else if ph == 1 and Ts != 0 and cs == Ts and (Ts == -1 ? H - O : O - L) >= leg0
-            // v4.1 wick extreme (Mac 12/10): price pushed at least leg0 against the trend intrabar, then a 5m candle
+        else if ph == 1 and Ts != 0 and cs == Ts and (Ts == -1 ? H - O : O - L) >= legE
+            // v4.1 wick extreme (Mac 12/10): price pushed at least legE against the trend intrabar, then a 5m candle
             // closed with the trend: that push was the extreme and this close is the reclaim
             dir := Ts
             ph := 3
@@ -653,7 +662,7 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
             bool newExt = not na(extPrev) and (dir == 1 ? low < extPrev : high > extPrev)
             if ph == 2
                 if cs == dir
-                    if math.abs(O - ext) >= leg0
+                    if math.abs(O - ext) >= legE
                         ph := 3
                         nR += 1
                         rcl := dir == 1 ? high : low
@@ -667,7 +676,18 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
                         dir := -dir
                         ext := dir == 1 ? L : H
             else if ph >= 3 and ph <= 5
-                if cs == -dir
+                if cs == -dir and dmode == 0 and nF == 0 and (dir == 1 ? H - O : O - L) >= legE
+                    // v4.4 price-action flip: the side ran a full leg, then a close back through the open: that run was the extreme.
+                    // Once per 4H: after both sides have run, further crosses of the open are chop
+                    nF += 1
+                    dir := -dir
+                    ext := dir == 1 ? L : H
+                    ph := 3
+                    nR += 1
+                    rcl := dir == 1 ? high : low
+                    away := false
+                    cont := 0
+                else if cs == -dir
                     ph := 6
                     cont := 0
                 else
@@ -691,7 +711,18 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
                         else
                             rtX := dir == 1 ? math.max(rtX, high) : math.min(rtX, low)
             else if ph == 6
-                if cs == dir
+                if dmode == 0 and nF == 0 and cs == -dir and (dir == 1 ? H - O : O - L) >= legE
+                    // v4.4 price-action flip (Mac 12/14: "once we reclaim that 4hr open the body is making itself"):
+                    // the failed side ran a full leg and price closed back through the open: that run was the extreme
+                    nF += 1
+                    dir := -dir
+                    ext := dir == 1 ? L : H
+                    ph := 3
+                    nR += 1
+                    rcl := dir == 1 ? high : low
+                    away := false
+                    cont := 0
+                else if cs == dir
                     ph := 3
                     nR += 1
                     rcl := dir == 1 ? high : low
@@ -713,14 +744,14 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
     [ph, dir, O, ext, rcl, rtX, nR, phT, cont, inZ, drv, eng, tS, zE, time_close, T]
 
 f_rcEngC(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol) =>
-    [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15] = f_rcEng(tol, rtz, zp, leg0, etol, (rcDirS == "Price action (first extreme)" ? 0 : rcDirS == "P4H color" ? 1 : 2))
+    [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15] = f_rcEng(tol, rtz, zp, leg0, etol, (rcDirS == "Price action (first extreme)" ? 0 : rcDirS == "P4H color" ? 1 : 2), rcLegPct / 100.0)
     [a0[1], a1[1], a2[1], a3[1], a4[1], a5[1], a6[1], a7[1], a8[1], a9[1], a10[1], a11[1], a12[1], a13[1], a14[1], a15[1]]
 
 string rcTf = confTF == "3m" ? "3" : "5"
 bool rcLtf = chSec >= confSec
 float rcTol = syminfo.mintick
 // chart at or above the confirmation timeframe: the newest CLOSED confirmation candle inside the chart bar
-[xPh, xDir, xO, xExt, xRcl, xRt, xNR, xPhT, xCont, xZ, xDrv, xEng, xTS, xZE, xTc, xTr] = request.security_lower_tf(syminfo.tickerid, rcTf, f_rcEng(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick, (rcDirS == "Price action (first extreme)" ? 0 : rcDirS == "P4H color" ? 1 : 2)), ignore_invalid_timeframe = true)
+[xPh, xDir, xO, xExt, xRcl, xRt, xNR, xPhT, xCont, xZ, xDrv, xEng, xTS, xZE, xTc, xTr] = request.security_lower_tf(syminfo.tickerid, rcTf, f_rcEng(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick, (rcDirS == "Price action (first extreme)" ? 0 : rcDirS == "P4H color" ? 1 : 2), rcLegPct / 100.0), ignore_invalid_timeframe = true)
 // chart below it: the last closed confirmation candle ([1] with lookahead = confirmed values only)
 [cPh, cDir, cOr, cExt, cRcl, cRt, cNR, cPhT, cCont, cZ, cDrv, cEng, cTS, cZE, cTc, cTr] = request.security(syminfo.tickerid, rcTf, f_rcEngC(rcTol, rcRtPts, rcZonePct / 100.0, rcMinLeg, rcEngTk * syminfo.mintick), lookahead = barmerge.lookahead_on)
 var int rPh = 0

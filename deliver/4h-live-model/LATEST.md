@@ -1,6 +1,8 @@
 # 4H Live Model: latest version
 
-**Current: v4.3** (12/14): default direction = PRICE ACTION: the first push away from the 4H open is the extreme and the reclaim of the open sets the side (Mac 12/14: "Once we reclaim that 4hr open the body is making itself"); the phone's bottom row shows the P4H color. The reclaim engine compiled and ran on 15m MNQ (TradingView); the full script was not compiled by Team Mac.
+**Current: v4.4** (12/14): price action reads a real extreme (at least 10% of the average 4H range, about 30 pts on MNQ now; setting) and flips the side once per 4H when the reclaimed side ran a full leg and price closes back through the open (that run was the extreme). The engine compiled and ran on 15m MNQ (TradingView); the full script was not compiled by Team Mac.
+
+**Previous: v4.3** (12/14): default direction = PRICE ACTION: the first push away from the 4H open is the extreme and the reclaim of the open sets the side (Mac 12/14: "Once we reclaim that 4hr open the body is making itself"); the phone's bottom row shows the P4H color. The reclaim engine compiled and ran on 15m MNQ (TradingView); the full script was not compiled by Team Mac.
 
 **Previous: v4.2** (12/13): the extreme side follows the previous 4H body color (Mac 12/11 rule, the same as the reclaim bot); the setting 'Direction (extreme side) from' restores v4.1's engulf trend. Not compile-checked by Team Mac (TradingView tool limits); Mac's Save compiles it.
 
