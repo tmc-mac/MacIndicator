@@ -285,7 +285,7 @@ class LiveStateMachine {
       entryPrice: this.entryPrice, contracts: this.contracts, leg1Size: this.leg1Size, leg2Size: this.leg2Size,
       target1: this.target1, target2: this.target2, stopPriceIntended: this.stopPriceIntended ?? null,
       trailStop: this.trailStop ?? null, trailPeakPts: this.trailPeakPts || 0, runnerArmed: !!this.runnerArmed, profitTrailStop: this.profitTrailStop ?? null, ptPeakPts: this.ptPeakPts || 0,
-      stopOrderId: this.stopOrderId ?? null, targetOrderId: this.targetOrderId ?? null, leg3StopOrderId: this.leg3StopOrderId ?? null, leg3TargetOrderId: this.leg3TargetOrderId ?? null, entryOrderId: this.entryOrderId ?? null,
+      stopOrderId: this.stopOrderId ?? null, targetOrderId: this.targetOrderId ?? null, leg3StopOrderId: this.leg3StopOrderId ?? null, ...(this.leg3TargetOrderId != null ? { leg3TargetOrderId: this.leg3TargetOrderId } : {}), entryOrderId: this.entryOrderId ?? null,
       tp1Filled: this.phase === 'LEG23_OPEN' || this.phase === 'LEG3_OPEN', source: this.source ?? null, grade: this.grade ?? null,
       sessionExit: this.sessionExit ?? null, peakUnrealized: this.peakUnrealized || 0, profitLocked: !!this.profitLocked, profitLocked2: !!this.profitLocked2,
       npFillAt: this.npFillAt ?? null, npBestPts: this.npBestPts ?? null, npCoveredTo: this.npCoveredTo ?? null, npGap: !!this.npGap, npState: this.npState ?? null, flattenKind: this.flattenKind ?? null,   // np1
