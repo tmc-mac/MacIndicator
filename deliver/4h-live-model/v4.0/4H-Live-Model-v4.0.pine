@@ -1,4 +1,5 @@
 //@version=5
+// v4.7c: level labels sit on their own lines again; only levels within 3 pts share a plate (the gap grew with the chart's ATR, so on a 4H chart every level merged into one box).
 // v4.7b: the path line again follows the chart-timeframe candle by default (Mac's v3.3 design); the 4H path with ACCEPTED is a setting.
 // v4.7 (Mac 12/14): a 5m close back through the open flips the side at once when the side just left ran a full leg (5% of the average 4H range, about 16 pts); no band wait.
 // v4.6: ACCEPTED on the reclaim node once N chart-timeframe candles close beyond the 4H open; the phone path sits clear of the side candles.
@@ -900,7 +901,8 @@ f_candle(int cx, int hw, float o, float h, float l, float c, int bodyTr, int wic
     array.push(lbs, label.new(cx, h, txt, style = label.style_label_down, color = clear, textcolor = chart.fg_color, size = lblSz))
 
 // v4.0.2: price labels closer than plGap share one plate (the later name is added under the first)
-float plGap = math.max(syminfo.mintick * 4, nz(ta.atr(14)) * (mobile ? 0.5 : 0.3))
+// v4.7c (Mac 12/14: "I want the labels back on the actual levels"): only levels within 3 pts share a plate, on every timeframe
+float plGap = math.min(syminfo.mintick * 12, math.max(syminfo.mintick * 4, nz(ta.atr(14)) * (mobile ? 0.5 : 0.3)))
 // v4.0.6: T2 must sit at least this far past T1 (a third of a normal candle's range, at least 8 ticks)
 float tgtSep = math.max(syminfo.mintick * 8, nz(ta.atr(14)) * 0.35)
 f_plate(int x, float y, string txt, string sty, color bg, color tc) =>
