@@ -1,6 +1,6 @@
 # 4H Live Model: latest version
 
-**Current: v4.6** (12/14): the path line follows the 4H candle from the reclaim engine, so the path, background, zones and top bar tell one story; the v3.3 chart-candle path is a setting ('Path line follows'). Not compiled by Team Mac.
+**Current: v4.6b** (12/14): + ACCEPTED on the reclaim node after 3 chart-timeframe closes beyond the 4H open (counts 3m closes on a 3m chart, 15m on 15m; setting), the phone path sits clear of the side candles with wider steps. The path line follows the 4H candle from the reclaim engine, so the path, background, zones and top bar tell one story; the v3.3 chart-candle path is a setting ('Path line follows'). Not compiled by Team Mac.
 
 **Previous: v4.5** (12/14): no one-flip limit. Closes within a doji band around the open (5% of the average 4H range, about 16 pts; setting) are chop; a close beyond the band after the other side ran a full leg (10%) sets the body's side, any time in the 4H; a close beyond the band on the reclaim side counts as expansion. Engine compiled and ran on 15m MNQ; the full script was not compiled by Team Mac.
 

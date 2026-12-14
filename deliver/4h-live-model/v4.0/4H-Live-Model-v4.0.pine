@@ -1,4 +1,5 @@
 //@version=5
+// v4.6: ACCEPTED on the reclaim node once N chart-timeframe candles close beyond the 4H open; the phone path sits clear of the side candles.
 // v4.6: the path line follows the 4H candle (same engine as the background and the top bar); the chart-candle path is a setting.
 // v4.5: no one-flip limit; chop = closes inside a doji band around the open (5% of the average 4H range); a close beyond the band after the other side ran a full leg sets the body's side, any time in the 4H.
 // v4.4: price action reads a real extreme (10% of the average 4H range) and flips the side when the other side runs a full leg and reclaims the open.
@@ -31,6 +32,7 @@ indicator("4H Live Model", shorttitle = "4H LIVE MODEL", overlay = true, max_bar
 grpEl = "Elements"
 showCandles = input.bool(true, "Side candles (P4H / C4H LIVE)", group = grpEl)
 showPath    = input.bool(true, "Formation path line", group = grpEl)
+accNeed     = input.int(3, "Reclaim ACCEPTED after this many chart-timeframe closes beyond the 4H open", minval = 1, maxval = 20, group = grpEl)
 pathSrc     = input.string("4H candle", "Path line follows", options = ["4H candle", "Chart candle"], group = grpEl, tooltip = "4H candle (v4.6): the path shows the 4H life from the same reclaim engine as the background and the dashboard. Chart candle: the v3.3 path of the chart-timeframe candle.")
 showLevels  = input.bool(true, "Level lines", group = grpEl)
 showDash    = input.bool(true, "Dashboard", group = grpEl)
@@ -512,8 +514,8 @@ string tfTxt = chSec < 3600 ? str.tostring(math.round(chSec / 60)) + "m" : str.t
 int eP4 = mobile ? 3 : offP4H
 int eC4 = mobile ? 8 : offC4H
 int eW = mobile ? 2 : candleW
-int ePath = mobile ? 10 : offPath
-int eStep = mobile ? 2 : pathStep
+int ePath = mobile ? 13 : offPath
+int eStep = mobile ? 4 : pathStep
 string eSize = mobile ? "Tiny" : dashSizeS
 string lblSz = size.small
 
@@ -831,6 +833,20 @@ if not na(t4) and t4 != nz(rTS, -1)
     rEng := 0
     rTS := t4
     rZE := na
+// v4.6 ACCEPTANCE (Mac 12/14: "know when the reclaim has been accepted depending on the timeframe I'm looking at"):
+// count the CHART-timeframe candles that closed on the reclaim side of the 4H open since the reclaim; a close back through resets it
+var int accN = 0
+var int accKey = na
+int accK = nz(rTS, 0) % 1000003 * 1000 + rNR * 10 + (rDir + 1)
+if accK != nz(accKey, -1)
+    accKey := accK
+    accN := 0
+if barstate.isconfirmed
+    if rDir != 0 and rPh >= 3 and rPh <= 5 and not na(rO)
+        accN := (rDir == 1 ? close > rO + syminfo.mintick / 2 : close < rO - syminfo.mintick / 2) ? accN + 1 : 0
+    else
+        accN := 0
+bool accOk = rDir != 0 and rPh >= 3 and rPh <= 5 and accN >= accNeed
 // background, four states:
 //   EXTREME (orange)   price is making the extreme: wait
 //   RECLAIM (blue)     a 5m candle closed back beyond the open, or price is retesting the open after it: get ready
@@ -1149,7 +1165,8 @@ if barstate.islast
             else
                 array.push(lns, line.new(xE, rExt, xR, pO4, color = dC, width = pathW))
                 bool atRcl = rPh == 3
-                array.push(lbs, label.new(xR, pO4, "3 RECLAIM " + (rDir == 1 ? "▲" : "▼") + (atRcl ? " ◀" : ""), style = tagSty, color = clear, textcolor = atRcl ? #2196f3 : chart.fg_color, size = lblSz))
+                string accTxt = rPh == 6 ? "" : accOk ? " · ACCEPTED " + tfTxt + " ✓" : " · " + str.tostring(accN) + "/" + str.tostring(accNeed) + " " + tfTxt
+                array.push(lbs, label.new(xR, pO4, "3 RECLAIM " + (rDir == 1 ? "▲" : "▼") + accTxt + (atRcl ? " ◀" : ""), style = tagSty, color = accOk ? color.new(dC, 0) : clear, textcolor = accOk ? color.white : atRcl ? #2196f3 : chart.fg_color, size = lblSz))
                 curX := xR
                 curY := pO4
                 if rPh == 6
