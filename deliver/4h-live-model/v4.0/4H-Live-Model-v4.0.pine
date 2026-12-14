@@ -1,11 +1,12 @@
 //@version=5
+// v4.7 (Mac 12/14): a 5m close back through the open flips the side at once when the side just left ran a full leg (5% of the average 4H range, about 16 pts); no band wait.
 // v4.6: ACCEPTED on the reclaim node once N chart-timeframe candles close beyond the 4H open; the phone path sits clear of the side candles.
 // v4.6: the path line follows the 4H candle (same engine as the background and the top bar); the chart-candle path is a setting.
 // v4.5: no one-flip limit; chop = closes inside a doji band around the open (5% of the average 4H range); a close beyond the band after the other side ran a full leg sets the body's side, any time in the 4H.
 // v4.4: price action reads a real extreme (10% of the average 4H range) and flips the side when the other side runs a full leg and reclaims the open.
 // v4.3: default direction = PRICE ACTION: the first push away from the 4H open is the extreme; the reclaim of the open sets the side (Mac 12/14). The P4H color shows on the phone's bottom row.
 // v4.2: the extreme side follows the PREVIOUS 4H body color (Mac 12/11, same rule as the reclaim bot); setting 'Direction from' restores the v4.1 engulf trend.
-// 4H LIVE MODEL v4.6 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
+// 4H LIVE MODEL v4.7 (Team Mac, built on your v3.3; everything in v3.3 is kept). v4.0.2: 4-row phone dashboard (tiny text), short path labels on mobile, nearby level labels share one plate.
 // v4.1: wick extreme with the trend (a push of 2+ pts against the trend, then a close with it = reclaim); late = 3+ levels in.
 // v4.1: the 4H TREND sets the extreme side (Mac 12/10). It flips only on an engulf of the previous 4H the opposite way;
 // a close with the trend at the open is not an extreme. The phone shows the trend beside the 4H close.
@@ -558,7 +559,7 @@ rcRtPts  = input.float(5.0, "Retest zone around the 4H open (points)", minval = 
 rcZonePct = input.float(35, "NO TRADE reads 'back in the extreme zone' when price is in this part of the extreme leg nearest the extreme (%)", minval = 5, maxval = 100, step = 5, group = grpRc)
 rcMinLeg = input.float(2.0, "Minimum extreme leg before a reclaim counts (points)", minval = 0, step = 0.25, group = grpRc)
 rcBandPct = input.float(5, "Price action: doji band, closes within this % of the average 4H range of the open are chop", minval = 0, maxval = 30, step = 1, group = grpRc, tooltip = "5% of an MNQ average 4H range is about 15 pts. Beyond the band = price deciding to expand; the side can change any number of times.")
-rcLegPct = input.float(10, "Price action: an extreme must reach this % of the average 4H range", minval = 0, maxval = 50, step = 1, group = grpRc, tooltip = "Pushes smaller than this are noise around the open, not the extreme. MNQ average 4H range is about 150-250 pts, so 10% = 15-25 pts.")
+rcLegPct = input.float(5, "Price action: an extreme must reach this % of the average 4H range", minval = 0, maxval = 50, step = 1, group = grpRc, tooltip = "Pushes smaller than this are noise around the open, not the extreme. MNQ average 4H range is about 150-250 pts, so 5% = about 15 pts.")
 rcDirS   = input.string("Price action (first extreme)", "Direction (extreme side) from", options = ["Price action (first extreme)", "P4H color", "Engulf trend (v4.1)"], group = grpRc, tooltip = "Price action (Mac 12/14): the first push away from the 4H open is the extreme, the reclaim of the open sets the side; the P4H color is shown beside it. P4H color (Mac 12/11): trade the side of the previous 4H body; an engulf of it the other way shows as REVERSAL. Engulf trend: v4.1 running trend that flips only on a 4H engulf.")
 rcEngTk  = input.int(4, "Engulf: the 4H open may sit this many ticks past the previous body edge", minval = 0, maxval = 40, group = grpRc)
 rcAlert  = input.bool(true, "Alert on every 4H phase change (Any alert() function call)", group = grpRc)
@@ -684,7 +685,7 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
                         dir := -dir
                         ext := dir == 1 ? L : H
             else if ph >= 3 and ph <= 5
-                if cs == -dir and dmode == 0 and math.abs(close - O) >= band and (dir == 1 ? H - O : O - L) >= legE
+                if cs == -dir and dmode == 0 and (dir == 1 ? H - O : O - L) >= legE
                     // v4.5 price-action flip (Mac 12/14): the side ran a full leg, then a close beyond the doji band on the other side:
                     // that run was the extreme and the body is now building the other way. No limit per 4H; inside the band = chop
                     nF += 1
@@ -719,7 +720,7 @@ f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, 
                         else
                             rtX := dir == 1 ? math.max(rtX, high) : math.min(rtX, low)
             else if ph == 6
-                if dmode == 0 and cs == -dir and math.abs(close - O) >= band and (dir == 1 ? H - O : O - L) >= legE
+                if dmode == 0 and cs == -dir and (dir == 1 ? H - O : O - L) >= legE
                     // v4.4 price-action flip (Mac 12/14: "once we reclaim that 4hr open the body is making itself"):
                     // the failed side ran a full leg and price closed back through the open: that run was the extreme
                     nF += 1
