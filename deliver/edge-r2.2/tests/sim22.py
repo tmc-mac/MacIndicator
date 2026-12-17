@@ -20,6 +20,19 @@ MKT_BUF = float(os.environ.get('SIM_MKT_BUF', '2.0'))   # marketableLimitBufferP
 DIRSRC = os.environ.get('SIM_DIR', 'priceAction'); FAVOR = os.environ.get('SIM_FAVOR', 'on') == 'on'; LTF = os.environ.get('SIM_LTF', 'journal')
 SWEEP = os.environ.get('SIM_SWEEP', 'trade'); IND = os.environ.get('SIM_IND', 'on'); YIELD = os.environ.get('SIM_YIELD', 'on') == 'on'; ASOF = os.environ.get('SIM_ASOF', 'tau')
 LEGPCT, BANDPCT, ETOL = 0.05, 0.05, 1.0
+# sizing study (12/17, Mac "Run the test with $150"; offline only, the bot is unchanged): SIM_SIZE fixed3 (shipped: 3 contracts) | risk (contracts = floor(SIM_RISK / (stop pts x $2)), at most SIM_MAXQTY)
+# SIM_MAXSTOP skips a setup whose stop is wider than that many points (0 = off); SIM_DAYSTOP stops new entries once the day's realised loss reaches that many $ (0 = off)
+# legs: 3+ contracts split over T1 / T2 / T3 as evenly as possible (the extra contracts go to T1 first); 2 contracts = T1 + T2; 1 contract = T1 only
+SIZE = os.environ.get('SIM_SIZE', 'fixed3'); RISK = float(os.environ.get('SIM_RISK', '0')); MAXQTY = int(os.environ.get('SIM_MAXQTY', '15'))
+MAXSTOP = float(os.environ.get('SIM_MAXSTOP', '0')); DAYSTOP = float(os.environ.get('SIM_DAYSTOP', '0'))
+def qty_for(dist):
+    if SIZE == 'fixed3': return 3
+    return min(MAXQTY, int(RISK // (dist * 2.0 + 1e-9)))
+def legs_qty(n):
+    if n <= 0: return [0, 0, 0]
+    if n == 1: return [1, 0, 0]
+    if n == 2: return [1, 1, 0]
+    b, r = divmod(n, 3); return [b + (1 if i < r else 0) for i in range(3)]
 
 datadir, tdate = sys.argv[1], sys.argv[2]
 OUT = sys.argv[3] if len(sys.argv) > 3 else None
@@ -381,6 +394,7 @@ def cands_at(tc, c, is15):
     return cands
 
 events, trades = [], []
+DAY_USD = [0.0]
 pos = None; pend = None; queued = None
 def ev(**k): events.append(k)
 
@@ -392,11 +406,19 @@ def decide(setup, d, entry, raw_stop, level, G, we, t_close):
     if t[0] is None: skip.append("noT1")
     w = window(t_close)
     if w: skip.append("window: " + w)
-    return dict(setup=setup, dir=d, entry=entry, stop=stop, stop_raw=stop_raw, t=t, level=level, skip=skip, trail=[g[0] for g in G if (g[0] - entry) * d > 0])
+    dist = abs(entry - stop)
+    if MAXSTOP > 0 and dist > MAXSTOP + 1e-9: skip.append("stop-wide")
+    q = qty_for(dist)
+    if q <= 0: skip.append("size-0")
+    if DAYSTOP > 0 and DAY_USD[0] <= -DAYSTOP + 1e-9: skip.append("daily-stop")
+    return dict(qty=q, setup=setup, dir=d, entry=entry, stop=stop, stop_raw=stop_raw, t=t, level=level, skip=skip, trail=[g[0] for g in G if (g[0] - entry) * d > 0])
 
 def open_pos(dc, fill, t_fill, live_from, kind_entry):
     t = dc["t"]
     legs = [dict(tp=t[0][0] if t[0] else None), dict(tp=t[1][0] if t[1] else None), dict(tp=(t[2][0] if (t[1] and t[2]) else None))]
+    for L, q in zip(legs, legs_qty(dc.get("qty", 3))):
+        L["q"] = q
+        if q == 0: L["out"] = dict(px=fill, t=t_fill, why="unused")
     return dict(setup=dc["setup"], dir=dc["dir"], entry=fill, t_fill=t_fill, stop=dc["stop"], stop0=dc["stop"], live_from=live_from, legs=legs, tp1_at=None,
                 trail=dc["trail"], level=dc["level"], h4open=dc.get("h4open"), exits=[], tgt_names=[x[1] if x else None for x in t], tgt=[x[0] if x else None for x in t])
 
@@ -461,8 +483,8 @@ while t < T1E + 2 * H1:
                         if "out" not in L and L["tp"] is not None and (b["h"] >= L["tp"] if d == 1 else b["l"] <= L["tp"]):
                             L["out"] = dict(px=L["tp"], t=t + M1, why="T%d" % (i + 1)); pos["exits"].append(dict(leg=i + 1, px=L["tp"], t=hm(t + M1), why="T%d" % (i + 1)))
         if pos and all("out" in L for L in pos["legs"]):
-            pts = sum((L["out"]["px"] - pos["entry"]) * pos["dir"] for L in pos["legs"])
-            trades.append(dict(setup=pos["setup"], dir=pos["dir"], fill_t=hm(pos["t_fill"]), entry=pos["entry"], stop=pos["stop0"], T=pos["tgt"], names=pos["tgt_names"], exits=pos["exits"], pts=round(pts, 2), usd=round(pts * 2, 2)))
+            pts = sum((L["out"]["px"] - pos["entry"]) * pos["dir"] * L["q"] for L in pos["legs"]); DAY_USD[0] += pts * 2
+            trades.append(dict(qty=sum(L["q"] for L in pos["legs"]), dist=round(abs(pos["entry"] - pos["stop0"]), 2), full=all(L["out"]["why"] in ("stop", "unused") for L in pos["legs"]), setup=pos["setup"], dir=pos["dir"], fill_t=hm(pos["t_fill"]), entry=pos["entry"], stop=pos["stop0"], T=pos["tgt"], names=pos["tgt_names"], exits=pos["exits"], pts=round(pts, 2), usd=round(pts * 2, 2)))
             ev(t=hm(t + M1), what="flat", setup=pos["setup"], pts=round(pts, 2)); pos = None
     # c) the minute closes
     tc = t + M1
