@@ -1,6 +1,6 @@
 """edge r2.2 offline simulator = the r2.1 simulator (sim21.py) + the r2.2 switches, env vars (shipped default first):
   SIM_DIR priceAction|p4h   SIM_FAVOR off|on   SIM_LTF journal|trade   SIM_SWEEP trade|record   SIM_YIELD on|off (a market setup cancels a resting limit)   SIM_ASOF tau|tp (r2.1 = tp)
-The price-action engine (class Eng47) is ported line by line from f_rcEng of the 4H Live Model v4.7c Pine, not from lib/candleEngine.js.
+The price-action engine (class Eng47) is ported line by line from f_rcEng of the 4H Live Model v4.7c Pine, not from lib/candleEngine.js; SIM_ENG v409 (default) switches it to the v4.0.9 rules on Mac's chart (Pine of indicators/4H-Live-Model-on-Mac-chart-2026-12-17.pine).
 edge r2.1 independent offline simulator (builder desk, written before the witness from Mac's spec + the coordinator's answers; it does not import the bot).
 Run: nice -n 19 python3 -I sim21.py <rig data dir with m1.json d1.json> <trade date YYYY-MM-DD> [out.json]
 Model (= the bot on the reviewer's fake gateway):
@@ -29,8 +29,8 @@ MAXSTOP = float(os.environ.get('SIM_MAXSTOP', '0')); DAYSTOP = float(os.environ.
 # SIM_FAIL5 on: L2 / L3 / L4 also exit on a 5m close back through their level (the bot waits for the 15m close); L1 / L1b already exit on a 5m close back through the 4H open
 # SIM_BE on: when T1 fills the other contracts' stop moves to the entry fill (the bot has no break-even at T1, Mac 12/11; the 15m trail can still move it further)
 # SIM_LATE3 n: skip a setup when n or more distinct levels lie strictly between the 4H open and the entry in the trade direction (the indicator's "levels in / late (3+)", counted from the 4H open)
-FAIL5 = os.environ.get('SIM_FAIL5', 'on') == 'on'; BE = os.environ.get('SIM_BE', 'off') == 'on'; LATE3 = int(os.environ.get('SIM_LATE3', '3'))
-# research (12/17, Mac "Continue doing research to fix our issue"); defaults = the bot as shipped after Mac's 12/17 "Both": SIM_FAIL5 on, SIM_LATE3 3, SIM_NOSWEEP ny, SIM_RETEST on (+3 pts, 60 min); the other research options off:
+FAIL5 = os.environ.get('SIM_FAIL5', 'on') == 'on'; BE = os.environ.get('SIM_BE', 'off') == 'on'; LATE3 = int(os.environ.get('SIM_LATE3', '0'))
+# research (12/17, Mac "Continue doing research to fix our issue"); defaults = the bot as shipped after Mac's 12/17 "follow my chart": SIM_ENG v409, SIM_FAIL5 on, SIM_LATE3 0, SIM_NOSWEEP ny, SIM_RETEST off, SIM_ROOM 0; the other research options off:
 # SIM_SSTOP level|swing5|swing15: a tighter stop instead of beyond the extreme (only when tighter): level = the reclaimed level (4H open for L1 / L1b, the setup level for L2-L4);
 #   swing5 / swing15 = the nearest 5m / 15m pivot between the entry and the extreme. SIM_SBUF points beyond it (default 3). SIM_SMIN: keep the old stop when the new one is closer than this to the entry (default 8)
 # SIM_TX "N:X": exit at market when the trade is not X points in favour within N minutes of the fill (before T1)
@@ -43,10 +43,12 @@ TX = os.environ.get('SIM_TX', ''); TXN, TXX = (int(TX.split(':')[0]), float(TX.s
 # SIM_H1 with|notagainst: skip a setup unless the 1H engine (same engine on 1H windows) shows the trade direction in reclaim/expansion/retest (with), or skip only when it shows the other direction (notagainst)
 MINSTOP = float(os.environ.get('SIM_MINSTOP', '0')); NOSWEEP = [x for x in os.environ.get('SIM_NOSWEEP', 'ny').split(',') if x and x != 'off']; H1F = os.environ.get('SIM_H1', 'off')
 def sess_of(t): m = pt_min(t); return "asia" if m >= 900 else "london" if m < 330 else "ny"
-# SIM_ENG v47c (default, the bot's mirror) | v409: the engine on Mac's chart 12/17 (4H Live Model v4.0.9): extreme leg = rcMinLeg only (no % of average range),
+# SIM_ENG v409 (default = the bot as shipped after Mac's 12/17 "follow my chart": the engine on his chart, 4H Live Model v4.0.9) | v47c (the r2.2 engine before): extreme leg = rcMinLeg only (no % of average range),
 #   no first-close wick extreme, no full-leg flips, expansion only on a close past the reclaim candle (no doji band). Offline study only.
-ENG = os.environ.get('SIM_ENG', 'v47c'); V409 = ENG == 'v409'
-RETEST = os.environ.get('SIM_RETEST', 'on') == 'on'; RTOFF = float(os.environ.get('SIM_RTOFF', '3')); RTMAX = int(os.environ.get('SIM_RTMAX', '60'))
+# SIM_ROOM x: skip a setup whose room to T1 is under x times its stop distance, at the signal close (the chart's 'WAIT · TOO FAR / don't chase' = room under minR 1.5); 0 = off
+ROOM = float(os.environ.get('SIM_ROOM', '0'))
+ENG = os.environ.get('SIM_ENG', 'v409'); V409 = ENG == 'v409'
+RETEST = os.environ.get('SIM_RETEST', 'off') == 'on'; RTOFF = float(os.environ.get('SIM_RTOFF', '3')); RTMAX = int(os.environ.get('SIM_RTMAX', '60'))
 def levels_in(G, d, entry):
     o = [g[0] for g in G if '4H Open' in g[1].split('/')]
     if not o: return 0
@@ -469,6 +471,7 @@ def decide(setup, d, entry, raw_stop, level, G, we, t_close, h4o=None):
     if q <= 0: skip.append("size-0")
     if DAYSTOP > 0 and DAY_USD[0] <= -DAYSTOP + 1e-9: skip.append("daily-stop")
     if LATE3 > 0 and levels_in(G, d, entry) >= LATE3: skip.append("late3")
+    if ROOM > 0 and t[0] is not None and dist > 0 and (t[0][0] - entry) * d / dist < ROOM - 1e-9: skip.append("room")
     if NOSWEEP and setup[1:] == "4" and sess_of(t_close - 1) in NOSWEEP: skip.append("no-sweep-session")
     h1on = 3 <= (h1.get("ph") or 0) <= 5
     if H1F == "with" and not (h1on and h1.get("dir") == d): skip.append("h1-not-with")

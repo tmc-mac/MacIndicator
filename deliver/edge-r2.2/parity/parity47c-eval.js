@@ -11,7 +11,7 @@ const firstStart = allC.length ? allC[0].start : 0, skipMs = Number(SKIP) * (PAR
 for (let i = 0; i < rows.length; i++) {
   if (rows[i].t < firstStart + skipMs) continue;
   const now = rows[i].t + 300000, cs = allC.filter(c => c.end <= now);
-  const ev = E.evaluate({ candles: cs, bars5: bars.slice(Math.max(0, i - 60), i + 1), parent: PARENT }), j = ev.state, r = rows[i];
+  const ev = E.evaluate({ candles: cs, bars5: bars.slice(Math.max(0, i - 60), i + 1), parent: PARENT, opts: { rules: 'v47c' } }), j = ev.state, r = rows[i];
   if (from == null) from = new Date(r.t).toISOString(); n++;
   if (j.ph === r.ph && j.dir === r.dir) ok++; else if (bad.length < 20) bad.push({ t: new Date(r.t).toISOString(), js: [j.ph, j.dir, +j.avgR.toFixed(2)], tv: [r.ph, r.dir, +r.avgR.toFixed(2)] });
   if (F.every(f => (j[f] == null && r[f] == null) || (j[f] != null && r[f] != null && Math.abs(j[f] - r[f]) < 1e-6))) okAll++;

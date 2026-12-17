@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 SIM, DATA, OUT = sys.argv[1:4]
 DAYS = ["2026-10-23","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06"]
 TUNE, CHECK = DAYS[:7], DAYS[7:]
-BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="on", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on", SIM_FAIL5="off", SIM_LATE3="0", SIM_NOSWEEP="off", SIM_RETEST="off")   # pinned: the r2.2 build before the full-stop fixes (12/17); the study tables were made on it
+BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="on", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on", SIM_FAIL5="off", SIM_LATE3="0", SIM_NOSWEEP="off", SIM_RETEST="off", SIM_ENG="v47c", SIM_ROOM="0")   # pinned: the r2.2 build before the full-stop fixes (12/17); the study tables were made on it
 E = dict(SIM_FAIL5="on", SIM_LATE3="3"); FEE = 0.74
 os.makedirs(OUT, exist_ok=True)
 def run(k, over):

@@ -21,6 +21,17 @@ Same machine as section 0 (Node v22, Python 3 -I, the rebuilt 11 days).
 - The 11-day replay with the sim's defaults (no SIM_ fix variables set): 114 trades, 29 wins, 23 full stops (-$2,196), biggest -$306, worst day -$621, worst stretch -$886, +$5,405.50 gross, +$5,152.42 after fees; tune days +$1,699.10, check days +$3,453.32. Identical to RESEARCH.md's "N+retest3".
 - NOT re-run: the rig and the reviewer's gate (NOT-READY.md).
 
+## 0c. Re-run 12/17 night on the build that follows Mac's chart (executor 399d3a78; Mac "follow my chart")
+Same machine as section 0 (Node v22, Python 3 -I, the rebuilt 11 days).
+- Suites: reclaim22-unit 38 / 0 (now pinned to the v47c rules), reclaim22-chart 18 / 0 (new: the v409 rules, no flip, no wick extreme, no band expansion, fixed legE, the room skip, executor and tool wiring), reclaim22-ltfopens 18 / 0, reclaim22-fixes 34 / 0, rc22-machine 40 / 0, reclaim21-unit 65 / 0, rc21-machine 29 / 0, reclaim4h-unit 66 / 0, rc4-machine 19 / 0. Total 327 / 0.
+- node --check live-executor.js and bash -n tools/set-reclaim4h.sh: OK. tree/SHA256SUMS verifies.
+- v4.0.9 engine parity (parity/parity409.py, an independent port of f_rcEng from Mac's chart file, vs parity/parity409.js, the bot's engine with rules v409), 12 fields: rig 5m bars 3,036 / 3,036; TradingView 5m bars (tv-h4-5m.json) 4,999 / 4,999. Mutations on the Python side: leg0 15 -> 93 differences, leg0 30 -> 1,041, rtz 4 -> 165, direction sign flipped -> 4,351 (leg0 3 or 10: 0, no pushes in that range). Phase changes covered on the TradingView bars: 2>3 127, 3>4 107, 3>5 10, 3>6 96, 4>5 54, 4>6 42, 5>4 32, 5>6 29, 6>2 68, 6>3 89. Not covered: TradingView's own run of the v4.0.9 Pine (not possible here).
+- v4.7c switch vs TradingView (parity47c.js with rules v47c): 4H 4,973 / 4,973, 1H 4,915 / 4,915; the bot path (parity47c-eval.js) 4H 2,857 / 2,858 after 60 candles, 1H 3,688 / 3,688 after 125. Unchanged.
+- xcheck22 (bot scan vs sim22), 3,036 closes each: shipped (v409, 5m exit, no NY sweeps) 428 / 428 signals, 0 only-in-one, 0 field differences; all switches on (late3, retest, room 1.5) 428 / 428; v47c 761 / 761; v47c with the evening switches 761 / 761.
+- sim22.py defaults are now this build (SIM_ENG v409, SIM_FAIL5 on, SIM_LATE3 0, SIM_NOSWEEP ny, SIM_RETEST off, SIM_ROOM 0). compare22 / sizing22 / stops22 / research22 pin SIM_ENG v47c and SIM_ROOM 0 so their earlier tables still reproduce.
+- The 11-day replay with the sim's defaults: 108 trades, 52 wins, 11 full stops (-$1,804.50), biggest -$372, worst day -$950.50, worst stretch -$1,393, +$4,481.50 gross, +$4,241.74 after fees. Identical to CHART-MATCH.md's shipped row.
+- NOT re-run: the rig and the reviewer's gate (NOT-READY.md).
+
 ## 1. Engine parity with the 4H Live Model v4.7c Pine on TradingView (parity/)
 Method: f_rcEng was extracted verbatim (rceng47c.pine; parent TF as an input, inputs as in the indicator). It was run on TradingView with CME_MINI:MNQ1!, 5m, full ETH, in 1000-bar pages with overlap (0 conflicts on merge). lib/candleEngine.js was fed the same OHLC. avgR and T are seeded from TradingView at the first parent boundary of the data (TV calculates on more history than it returns). The forming last bar is left out. Thirteen fields are compared per bar: tS, ph, dir, O, ext, nR, nF, avgR, T, rcl, cont, legE, band.
 

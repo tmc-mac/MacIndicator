@@ -1,3 +1,14 @@
+# edge r2.2 (12/17 night): the bot reads price like the indicator on Mac's chart, v4.0.9 (Mac 12/17 "follow my chart")
+
+Mac sent the indicator on his chart (indicators/4H-Live-Model-on-Mac-chart-2026-12-17.pine: header "v4.0.3", changelog to v4.0.9). It is not the v4.7c the bot mirrored (CHART-MATCH.md). Shipped value first; the other value = the 12/17 evening build (executor 68a5bb09).
+- **Engine rules** (`engineRules: 'v409'` | 'v47c'): lib/candleEngine.js reads like v4.0.9: the minimum push is the fixed 2 pts (v4.7c: 5% of the average 4H range); no first-close wick extreme; no flip after a full leg (a close back through the 4H open is NO TRADE, phase 6); expansion only on a close past the reclaim candle (no doji band). 'v47c' keeps the exact evening engine (TradingView parity unchanged). Direction, close types, the control read and the 1H read all follow the switch.
+- **The full-stop fixes, re-tested on the chart's rules** (11 saved days, tests/sim22.py): the 5m level exit and no NY sweeps still help and stay on. The late skip (`late3`) and the retest entry (`retestEntry`) no longer help on top of them and are now **off** by default (switches kept). See CHART-MATCH.md.
+- **The chart's "WAIT · TOO FAR / don't chase"** (`roomMinR: 0` | x): skip a setup whose room to T1 at the close is under x times its stop (the chart uses 1.5). Built, but **off**, because Mac's 12/10 ruling was "Remove the 1.5R rule". Mac to decide.
+- The bot's own late3 (3+ levels between the 4H open and the entry) is not on the chart; the chart's late text is display only. It stays a switch, off.
+- Sizing and targets unchanged: 3 contracts, T1 / T2 / T3 as built.
+- Offline estimate, the 11 saved days, in-sample: 108 trades, 52 wins, 11 full stops (-$1,804.50), biggest loss -$372, worst day -$950.50, worst losing stretch -$1,393, +$4,241.74 after TopstepX fees (tune days +$1,025.50, check days +$3,216.20). The evening build (v4.7c, all four fixes): 114 trades, 23 full stops, -$306, -$621, -$886, +$5,152.
+- Files: lib/candleEngine.js (rule sets, setRules / getRules), lib/reclaim21.js (room skip), live-executor.js (engineRules, roomMinR, defaults, start line), tools/set-reclaim4h.sh (the new switches and defaults).
+
 # edge r2.2 (12/17 evening): the full-stop fixes (Mac 12/17 "Both", after the study in RESEARCH.md)
 
 Mac: "We still are not fixing the issue at hand which is the huge full stops", then "Both". Each fix is its own switch in `reclaim4h`; shipped value first, the other value = the 12/17 afternoon build (executor d8674f3d).

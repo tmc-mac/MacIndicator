@@ -23,7 +23,7 @@ for (const [tf, file] of [['4H', TV4], ['1H', TV1]]) {
   for (const r of rows) { const b = byT.get(r.t); if (!b) continue; both++; if (b.o === r.o && b.h === r.h && b.l === r.l && b.c === r.c) same++; else if (ohlcDiff.length < 8) ohlcDiff.push({ t: new Date(r.t).toISOString(), tv: [r.o, r.h, r.l, r.c], from1m: [b.o, b.h, b.l, b.c] }); }
   // the engine on the 1m-built 5m bars, seeded from TradingView at the first parent boundary inside the 1m data, vs TradingView's engine
   let i0 = rows.findIndex((r, i) => i > 0 && r.tS !== rows[i - 1].tS && r.t >= m1[0].t);
-  const e = E.createCandleEngine({ parent: tf, seed: { avgR: rows[i0].avgR, T: rows[i0].T } }); let n = 0, agree = 0, missing = 0; const diff = [];
+  const e = E.createCandleEngine({ parent: tf, rules: 'v47c', seed: { avgR: rows[i0].avgR, T: rows[i0].T } }); let n = 0, agree = 0, missing = 0; const diff = [];
   for (const r of rows.slice(i0)) {
     const b = byT.get(r.t); if (!b) { missing++; continue; }
     const j = e.step(b); n++;

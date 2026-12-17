@@ -4,6 +4,7 @@
 const path = require('path'), fs = require('fs');
 const T = path.resolve(process.argv[2] || '.'), DATA = process.argv[3];
 const E = require(path.join(T, 'lib/candleEngine.js')), CT = require(path.join(T, 'lib/closeTypes.js')), X = require(path.join(T, 'lib/reclaim21.js')), R = require(path.join(T, 'lib/reclaim4h.js'));
+E.setRules('v47c');   // edge r2.2 (12/17 night): this file tests the v4.7c rules (reclaim4h.engineRules 'v47c'); the shipped v409 rules (Mac's chart) are in reclaim22-chart.test.js
 let pass = 0, fail = 0; const ok = (c, n) => { if (c) { pass++; console.log('ok   ' + n); } else { fail++; console.log('FAIL ' + n); } };
 const M1 = 60000, M5 = 300000, M15 = 900000, H = 3600000;
 

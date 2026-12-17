@@ -3,7 +3,7 @@
 # Moves the live bot from ANY of THREE live baselines to the edge r2.2 tree:
 #   the exact edge r1.8 build (executor 9d5bae71 + the r1.8 phone server, FROM-edge-r1.8.sha256), r1.7 (9d5bae71, FROM-edge-r1.7.sha256) or r1.6 (26089560, FROM-edge-r1.6.sha256).
 #   Anything else = STOP, nothing changed. The backup folder records which baseline it replaced; rollback restores exactly that one.
-# (edge r2.2 = edge r1.8 + Mac's 12/11 reclaim-bot spec (lib/reclaim4h.js, lib/reclaim21.js) + the 4H Live Model v4.7c engine as the market reader (lib/candleEngine.js,
+# (edge r2.2 = edge r1.8 + Mac's 12/11 reclaim-bot spec (lib/reclaim4h.js, lib/reclaim21.js) + the 4H Live Model engine as the market reader (v4.0.9, Mac's chart; v4.7c behind engineRules) (lib/candleEngine.js,
 #  lib/closeTypes.js; direction from price action, only higher-timeframe opens, Mac 12/17): L1-L4, fixed 3 contracts, T1/T2/T3, the trailed stop; old setups off by switch,
 #  tools/set-reclaim4h.sh. THIS IS A TRADING CHANGE: from its first start the bot trades the reclaim setups.)
 # From r1.7 or r1.6 THIS INSTALL ALSO RESTARTS THE PHONE SERVER (mac-bot-proxy.service; the r1.8 phone server comes with it). From r1.8 the phone server file is unchanged and is not restarted.
@@ -23,7 +23,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$1" && pwd) || { echo "STOP: no such folder: $1"; exit 1; }
 D=${MACBOT_DIR:?set MACBOT_DIR to the bot directory on the host}; SVC=mac-bot-live.service
 BACKROOT=${MACBOT_BACKUP_ROOT:-$(dirname "$D")}
-NEW8=68a5bb09; PSVC=mac-bot-proxy.service; FROMF=""; BASE8=""; BASEN=""
+NEW8=399d3a78; PSVC=mac-bot-proxy.service; FROMF=""; BASE8=""; BASEN=""
 WANT=$(sha256sum < "$SRC/live-executor.js" 2>/dev/null | cut -c1-8)
 line() { echo; echo "==================== $1 ===================="; }
 die() { echo "STOP: $1. Nothing changed."; exit 1; }
@@ -86,7 +86,7 @@ FREE=$(df -PB1 "$BACKROOT" | awk 'NR==2{print $4}')
 [ $((FREE - NEED)) -ge 1073741824 ] || die "not enough disk: the backup needs about $NEED bytes and 1 GB must stay free ($FREE free)"
 echo "flat check ok (or no flatcheck.sh); disk ok ($FREE bytes free)"
 echo; echo "Look at TopstepX now: NO open MNQ position and NO working MNQ orders (cancel any resting MNQ entry/stop/target first)."
-echo "EDGE r2.2 IS A TRADING CHANGE: from its first start the bot trades the reclaim setups (direction from price action like the 4H Live Model v4.7c, L1-L4, 3 contracts, T1/T2/T3) and the old setups place no order (switches: tools/set-reclaim4h.sh)."
+echo "EDGE r2.2 IS A TRADING CHANGE: from its first start the bot trades the reclaim setups (direction from price action like the 4H Live Model v4.0.9 on your chart, L1-L4, 3 contracts, T1/T2/T3) and the old setups place no order (switches: tools/set-reclaim4h.sh)."
 if [ "$PROXYCHG" = 1 ]; then echo "THIS INSTALL RESTARTS THE PHONE SERVER ($PSVC); the bot restarts with it (its service requires it). Only do this when flat."; PQ=" and restart the phone server"; else echo "The phone server file is unchanged: the phone server is NOT restarted."; PQ=""; fi
 read -r -p "Type YES to stop the bot, install edge r2.2 over the edge $BASEN build$PQ (anything else = stop here, nothing changed): " a
 [ "$a" = YES ] || { echo "Nothing changed."; exit 1; }

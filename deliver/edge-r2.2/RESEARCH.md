@@ -2,6 +2,8 @@
 
 Mac: "We still are not fixing the issue at hand which is the huge full stops", then "Continue doing research to fix our issue".
 
+**Update 12/17 night:** this study ran on the v4.7c engine. Mac then said "follow my chart" (v4.0.9). Re-tested on his chart's rules, the 5m level exit and no NY sweeps still help and stay on; late3 and the retest entry no longer help and are off by default (CHART-MATCH.md, executor 399d3a78).
+
 **Update 12/17 evening:** Mac picked "Both". "N+retest3" below (the 5m level exit, late3, no NY sweeps, the retest entry +3 pts / 60 min) is now built into r2.2 as four switches, on by default (executor 68a5bb09, still NOT READY); the bot replay reproduces this table's row exactly (TESTS.md 0b).
 
 **Offline estimate only.** When this study was written nothing in the bot, the install or its defaults had changed. Every number comes from `tests/sim22.py` replaying the

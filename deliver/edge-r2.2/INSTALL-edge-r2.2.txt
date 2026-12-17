@@ -1,4 +1,4 @@
-MAC - INSTALL "EDGE r2.2" (executor 68a5bb09)   the bot reads price like your 4H Live Model v4.7c
+MAC - INSTALL "EDGE r2.2" (executor 399d3a78)   the bot reads price like the 4H Live Model v4.0.9 on your chart
 #######################################################################################################
 #  NOT READY - DO NOT RUN ANY STEP BELOW. This sheet is the draft for the build on this branch.        #
 #  It has NOT passed the reviewer's ship gate (Mac-box run, 3-kill restart soak, 11/05 trade witness,  #
@@ -11,19 +11,20 @@ Works on the build you have now: edge r1.6 (26089560, the one on your server tod
 
 What it is, plainly:
   A TRADING CHANGE. From its first start the bot trades the reclaim setups of your 12/11 spec, read the way your indicator reads:
-  - Direction = price action, like the 4H Live Model v4.7c (your 12/17 ruling): the indicator's own 4H engine runs inside the bot
-    on the 5m candles. Long or short only while it shows a reclaim (RECLAIM / EXPANSION / RETEST); no trade while it shows OPEN,
-    EXTREME or NO TRADE. The old previous-4H-colour read is still written to the journal next to it (switch below).
+  - Direction = price action, like the 4H Live Model v4.0.9 on your chart (your 12/17 "follow my chart"): the indicator's own 4H
+    engine runs inside the bot on the 5m candles. Long or short only while it shows a reclaim (RECLAIM / EXPANSION / RETEST); no
+    trade while it shows OPEN, EXTREME or NO TRADE. Like your chart: no first-candle wick reclaim, and a close back through the
+    4H open after a full move is NO TRADE (no flip). The v4.7c reading is a switch below. The old previous-4H-colour read is
+    still written to the journal next to it.
   - L1: the 5m close where the 4H shows EXPANSION after reclaiming its open (your 12/17 "Yes, expansion close"; a price-action
-    flip counts). It no longer buys at that close: a 3-lot LIMIT rests 3 pts past the 4H open and waits up to 60 min for price to
-    come back to it (your 12/17 "Both"). L1b: the retest of the open holds and continues, same limit. Stop: beyond the 4H extreme,
-    at most 150 pts. Out early on a 5m close back through the 4H open.
+    flip counts only with the v4.7c switch). It buys at market on that close. L1b: the retest of the open holds and continues.
+    Stop: beyond the 4H extreme, at most 150 pts. Out early on a 5m close back through the 4H open.
   - L2/L3: a 15m close beyond a level -> a 3-lot LIMIT rests AT that level. L4: a wick through a level and the 15m close back ->
-    a LIMIT 3 pts past the swept level (60 min), and NO sweeps at all in the NY session (05:30-15:00 PT; most full stops were
-    NY sweeps). L2-L4 get out early on a 5m close back through their level (it was the 15m close).
-  - A retest limit is cancelled when price reaches T1 first, after 60 min, when the direction flips, or with 15 min left in the 4H.
-    If price is already within 3 pts of the level at the close, the bot enters at market as before.
-  - Late entries are skipped: 3 or more levels between the 4H open and the entry (your indicator's "late (3+)", your 12/10 pick).
+    market, and NO sweeps at all in the NY session (05:30-15:00 PT; most full stops were NY sweeps). L2-L4 get out early on a
+    5m close back through their level (it was the 15m close).
+  - Tested on your chart's rules, two of the full-stop fixes still helped and are ON (5m exit, no NY sweeps). The retest entry and
+    the 3+ levels late skip no longer helped and are OFF (switches below). Your chart's "too far / don't chase" (room to T1 under
+    1.5x the stop) is built but OFF, because of your 12/10 "Remove the 1.5R rule" (switch below).
   - Levels: monthly, weekly, 4H and 1H opens and the institutional levels (PDH/PDL/PDC, daily open, PWH/PWL, PMH/PML, P4H,
     previous 1H high/low, Asia/London/NY open/high/low). The 15m and 30m opens are written to the journal only (your 12/17 ruling).
   - Always 3 contracts: 1 off at T1, 1 at T2, 1 at T3; the stop moves 1 pt past each level a 15m candle closes beyond.
@@ -38,17 +39,18 @@ What it is, plainly:
   It restarts the phone server only if you come from r1.7 or r1.6 (it says so before YES); from r1.8 it does not.
 
 What was checked so far (builder tests, re-run on THIS build 12/17; the reviewer's gate is still missing, see the banner):
-  - The bot's 4H and 1H engine = your indicator's, bar for bar: 100% on about 4,900 5m bars each against TradingView (11/22-12/17),
-    also when the bot builds its 5m candles from 1m bars as it does live.
+  - The bot's engine = your chart's v4.0.9 engine, bar for bar: 100% on 3,036 bars (the 11 days) and 4,999 bars (11/22-12/17)
+    against a second, separate copy of your chart's engine (TradingView itself could not be run on v4.0.9 here). The v4.7c switch
+    still matches TradingView 100% on about 4,900 bars each.
   - The bot's setups = an independent simulator's at every 5m / 15m close of the 11 saved days (10/23-11/06), with the expansion
     close on and off: 3,036 closes, 0 differences.
-  - The bot's setups, skips and retest limit prices = the simulator's at every close of the 11 days with the full-stop fixes on:
-    761 / 761 signals, 0 differences.
+  - The bot's setups and skips = the simulator's at every close of the 11 days on your chart's rules: 428 / 428 signals,
+    0 differences.
   - Offline estimate on those 11 days (3 lots, after TopstepX fees, not a result; the same days the fixes were picked on):
-    with the fixes 114 trades, 23 full stops (-$2,196), biggest loss -$306, worst day -$621, worst losing stretch -$886, +$5,152.
-    Without them (the afternoon build) 170 trades, 28 full stops (-$7,104), biggest -$840, worst stretch -$3,224, +$2,503.
-    About 1 trade in 4 wins, and 49 of 119 retest limits never fill. Details: RESEARCH.md.
-  - Unit and order-machine tests: 309 pass, 0 fail.
+    108 trades, 52 wins, 11 full stops (-$1,805), biggest loss -$372, worst day -$951, worst losing stretch -$1,393, +$4,242.
+    With no fixes on your chart's rules: 112 trades, 21 full stops, biggest -$840, worst stretch -$2,386, +$1,998.
+    Details: CHART-MATCH.md.
+  - Unit and order-machine tests: 327 pass, 0 fail.
   - The builder's rig runs (strict fake broker, Node 18, 961 MB) were on an earlier build. They were NOT repeated on this build:
     the rig is not in the repo.
 
@@ -61,7 +63,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 1) Check the file:
   cd $env:USERPROFILE\Downloads
   Get-FileHash .\MacBot-edge-r2.2.zip
-     (must start with 3822CAFC)
+     (must start with 792EDB05)
 
 2) Copy it up and unpack:
   scp .\MacBot-edge-r2.2.zip root@<server>:/root/
@@ -69,7 +71,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 
 3) Install (type YES when asked):
   ssh -t root@<server> "cd /root/edge22/MacBot-edge-r2.2 && MACBOT_DIR=<bot dir> bash install-edge.sh tree"
-     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor 68a5bb09" and "DONE".
+     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor 399d3a78" and "DONE".
      KEEP THE ROLLBACK LINE IT PRINTS. It also prints which build it replaced ("baseline replaced: edge r1.6", r1.7 or r1.8).
      If it says STOP before YES, nothing was changed: send me the lines. Running it a second time always STOPs ("already on edge r2.2").
      If a step fails halfway it undoes itself and prints UNDO then DONE on the old build: send me the lines.
@@ -78,9 +80,9 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 
 4) Check (wait 2 min):
   ssh root@<server> "journalctl -u mac-bot-live --since '-5 min' --no-pager | grep -E 'session stamp|\[reclaim4h\]|Entering live loop|FATAL' | tail -8"
-     You want: "executor 68a5bb09", the line "[reclaim4h] reclaim21-r2.2 (engine r21): 4H reclaim setups LIVE; legacySetups off;
-     direction source price action (indicator v4.7c engine, P4H read journaled); L1 entry on the EXPANSION close; L4/S4 sweeps traded (none in ny); full-stop fixes: late3 on, 5m level exit on,
-     retest entry ON (3 pts past the level, 60 min); ...",
+     You want: "executor 399d3a78", the line "[reclaim4h] reclaim21-r2.2 (engine r21): 4H reclaim setups LIVE; legacySetups off;
+     direction source price action (indicator v4.0.9 (Mac's chart) engine, P4H read journaled); engine rules v409; room to T1 off;
+     L1 entry on the EXPANSION close; L4/S4 sweeps traded (none in ny); full-stop fixes: late3 off, 5m level exit on, retest entry off; ...",
      "Entering live loop", no FATAL. Watch the first session live as always. The control rows (one per 5m close):
   ssh root@<server> "grep -c reclaim4h_control <bot dir>/trade-journal-MNQ.jsonl"
 
@@ -93,10 +95,12 @@ SWITCHES (flat only, except show; each change restarts the bot once, checks its 
   ... set-reclaim4h.sh set sweepSetups record       L4/S4 are written only, no order                                  ... trade (the default)
   ... set-reclaim4h.sh set ltfOpens trade           the 15m / 30m opens trade again as levels                         ... journal (the default)
   ... set-reclaim4h.sh set controlRead off          no control / close-type rows                                      ... on (the default)
-  ... set-reclaim4h.sh set retestEntry off          L1 / L1b / L4 enter at market on the close again               ... on (the default)
+  ... set-reclaim4h.sh set engineRules v47c         read like the 4H Live Model v4.7c (flips, wick reclaim)          ... v409 (the default, your chart)
+  ... set-reclaim4h.sh set roomMinR 1.5             your chart's "too far": skip when room to T1 < 1.5x the stop    ... 0 (the default, off)
+  ... set-reclaim4h.sh set retestEntry on           L1 / L1b / L4 rest a LIMIT 3 pts past the level (60 min)          ... off (the default)
   ... set-reclaim4h.sh set noSweepSessions off      L4/S4 sweeps trade in NY too                                      ... ny (the default)
   ... set-reclaim4h.sh set levelExit5m off          L2-L5 get out on the 15m close back through the level only        ... on (the default)
-  ... set-reclaim4h.sh set late3 off                no late-entry skip                                                ... on (the default)
+  ... set-reclaim4h.sh set late3 on                 skip 3+ levels between the 4H open and the entry                  ... off (the default)
   ... set-reclaim4h.sh set retestOffsetPts 3 / set retestMaxMin 60   how far past the level the limit rests / how long it waits
         and as in r2.1: l1 / l2 / l4 / l5 on|off, engulfFlip, trail, holdPast4h, shadow, alignedTag, max4h 0-20,
         stopCapPts, fixedContracts (0 = size by your $ risk cap, or 3-5; 1 and 2 are refused), maxRiskUsd, dojiPct, levels full|study

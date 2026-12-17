@@ -1,5 +1,7 @@
 # edge r2.2 vs the 4H Live Model v4.7c: feature by feature (12/17)
 
+**Update 12/17 night:** Mac's chart runs v4.0.9, and Mac said "follow my chart". The shipped engine now reads like v4.0.9 (engineRules 'v409'); v4.7c is the 'v47c' switch. The rows below compare with v4.7c; the differences from v4.0.9 (extreme size, wick extreme, flips, band expansion, the "too far" rule) and the re-tested fixes are in CHART-MATCH.md. With the shipped switches now: late3 off and the retest entry off (rows 10, 23, 25 apply only when switched on); the chart's 1.5R "too far" is the roomMinR switch, off by Mac's 12/10 ruling.
+
 Mac 12/17: "if the bot can do this same thing we will have a fully autonomous system". This table compares what the indicator reads and does with what the r2.2 bot trades, with the shipped switches (directionSource priceAction, entryOnFavorClose on, ltfOpens journal, sweepSetups trade, indicatorLevels on).
 Source of the indicator: deliver/4h-live-model/v4.0/4H-Live-Model-v4.0.pine (header v4.7c). The project file 4H-Live-Model-v4.1.pine is an older version (12/10). Which one is on Mac's chart is not confirmed.
 

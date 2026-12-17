@@ -3,7 +3,7 @@ Run: nice -n 19 python3 -I stops22.py <sim22.py> <rig data dir> <out dir>"""
 import json, os, subprocess, sys
 SIM, DATA, OUT = sys.argv[1:4]
 DAYS = ["2026-10-23","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06"]
-BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="on", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on", SIM_FAIL5="off", SIM_LATE3="0", SIM_NOSWEEP="off", SIM_RETEST="off")   # pinned: the r2.2 build before the full-stop fixes (12/17); the study tables were made on it
+BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="on", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on", SIM_FAIL5="off", SIM_LATE3="0", SIM_NOSWEEP="off", SIM_RETEST="off", SIM_ENG="v47c", SIM_ROOM="0")   # pinned: the r2.2 build before the full-stop fixes (12/17); the study tables were made on it
 FEE = 0.74
 CFG = [("0", "as built", {}), ("A", "exit on a 5m close back through the level", dict(SIM_FAIL5="on")), ("B", "break-even after T1", dict(SIM_BE="on")),
        ("C", "skip late entries (3+ levels in)", dict(SIM_LATE3="3")), ("D", "A + B + C", dict(SIM_FAIL5="on", SIM_BE="on", SIM_LATE3="3")), ("E", "A + C (no break-even)", dict(SIM_FAIL5="on", SIM_LATE3="3"))]

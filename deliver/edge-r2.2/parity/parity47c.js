@@ -8,7 +8,7 @@ const E = require(path.resolve(TREE, 'lib/candleEngine.js'));
 const rows = JSON.parse(fs.readFileSync(TV, 'utf8')).slice(0, -1);   // the last bar is forming: dropped
 let i0 = 1; while (i0 < rows.length && rows[i0].tS === rows[i0 - 1].tS) i0++;
 const seed = { avgR: rows[i0].avgR, T: rows[i0].T };
-const eng = E.createCandleEngine({ parent: PARENT, dmode: DM, seed });
+const eng = E.createCandleEngine({ parent: PARENT, dmode: DM, seed, rules: 'v47c' });   // TradingView ran the v4.7c extract: test the bot's v47c rules
 const F = ['tS', 'ph', 'dir', 'O', 'ext', 'nR', 'nF', 'avgR', 'T', 'rcl', 'cont', 'legE', 'band'];
 const eq = (a, b) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)));
 const per = Object.fromEntries(F.map(f => [f, 0])), diffs = []; let n = 0, phdir = 0, all = 0, windows = new Set();

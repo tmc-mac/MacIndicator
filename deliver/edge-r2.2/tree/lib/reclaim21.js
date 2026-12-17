@@ -239,7 +239,7 @@ const IND_LEVELS = new Set(['IB High', 'IB Low', 'PWO', 'PMO', 'MH', 'ML']);
 function groups21({ m1, candles, refs, tau, levels = 'full', ltfOpens = 'journal', forArm = false, indicatorLevels = 'on' }) { let L = levelsAsOf({ m1, candles, refs, tau }); if (levels === 'study') L = L.filter(x => STUDY.has(x.name)); if (indicatorLevels === 'off') L = L.filter(x => !IND_LEVELS.has(x.name)); if (ltfOpens !== 'trade') L = L.filter(x => !LTF_OPENS.has(x.name)); if (forArm) L = L.filter(x => !x.own); return dedupe(L); }
 // the 15m / 30m opens as of tau, for the journal row only ({ '15m Open': p, '30m Open': p }; missing = null)
 function ltfOpenRef({ m1, tau }) { const o = { '15m Open': null, '30m Open': null }; for (const x of levelsAsOf({ m1, candles: [], refs: {}, tau })) if (LTF_OPENS.has(x.name)) o[x.name] = x.price; return o; }
-// edge r2.2 (Mac 12/17): directionSource 'priceAction' (shipped) = the 4H Live Model v4.7c engine (lib/candleEngine.js, dmode 0) on the 5m bars: the direction is its dir while it
+// edge r2.2 (Mac 12/17): directionSource 'priceAction' (shipped) = the 4H Live Model engine (lib/candleEngine.js, dmode 0; rules v409 = Mac's chart, or v47c) on the 5m bars: the direction is its dir while it
 // shows a reclaim (phases 3-5 RECLAIM / EXPANSION / RETEST), none in OPEN / EXTREME / NO TRADE. 'p4h' = r2.1 (the P4H body colour + one engulf flip). The other read is
 // always computed (paRead / p4hRead) for the journal.
 function paRead({ candles, bars5, closeT }) {
@@ -313,6 +313,8 @@ function scanClose21({ m1, candles, bars5, b15, closeT, refs = {}, cfg, new5 = t
     if (x.sweep && cfg.sweepSetups === 'record') d.skip.push('sweep-record');   // edge r2.2: reclaim4h.sweepSetups 'record' = the L4 / S4 row, no order
     // edge r2.2 full-stop fixes (Mac 12/17 "Both"): late3 at the close, no sweeps in the listed sessions, the retest entry
     if (cfg.late3 === 'on') { d.levelsIn = levelsIn21(x.groups, x.dir, x.entry); if (d.levelsIn >= 3) d.skip.push('late3'); }
+    // edge r2.2 (Mac 12/17 "follow my chart"): roomMinR > 0 = the chart's 'WAIT · TOO FAR / don't chase' at the close: skip when the room to T1 is under roomMinR x the stop distance
+    if (Number(cfg.roomMinR) > 0 && d.t1 && d.riskPts > 0) { d.room = Math.round((d.t1.price - x.entry) * x.dir / d.riskPts * 100) / 100; if (d.room < cfg.roomMinR - 1e-9) d.skip.push('room'); }
     if (x.sweep && cfg.noSweepSessions && cfg.noSweepSessions !== 'off' && String(cfg.noSweepSessions).split(',').includes(sessionOf21(closeT))) d.skip.push('no-sweep-session');
     if (cfg.retestEntry === 'on' && (x.l1 || x.sweep)) {
       const lv = x.l1 ? x.h4Open : x.level && x.level.price, e = retestOf21({ dir: x.dir, closeEntry: x.entry, stop: d.stop, levelPrice: lv, offset: Number.isFinite(cfg.retestOffsetPts) ? cfg.retestOffsetPts : D21.retestOffsetPts });

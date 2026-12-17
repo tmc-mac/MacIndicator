@@ -43,7 +43,7 @@ ok(X.pendingCancel21({ ...base }) === null && X.pendingCancel21({ ...base, dirNo
 
 // 5 the executor: defaults, switches, validation, the 5m level exit, the retest record, no option-2 shadow for a retest
 const ex = fs.readFileSync(path.join(T, 'live-executor.js'), 'utf8'), sh = fs.readFileSync(path.join(T, 'tools/set-reclaim4h.sh'), 'utf8');
-ok(/late3: 'on'/.test(ex) && /levelExit5m: 'on', noSweepSessions: 'ny', retestEntry: 'on', retestOffsetPts: 3, retestMaxMin: 60/.test(ex), '5a defaults: late3 on, levelExit5m on, noSweepSessions ny, retestEntry on, +3 pts, 60 min');
+ok(/late3: 'off'/.test(ex) && /levelExit5m: 'on', noSweepSessions: 'ny', retestEntry: 'off', retestOffsetPts: 3, retestMaxMin: 60/.test(ex), '5a defaults (12/17 night, Mac\'s chart rules): late3 off, levelExit5m on, noSweepSessions ny, retestEntry off, +3 pts, 60 min');
 ok(/'reclaim4h\.levelExit5m': \['on', 'off'\]/.test(ex) && /'reclaim4h\.noSweepSessions': \['ny', 'off'\]/.test(ex) && /'reclaim4h\.retestEntry': \['on', 'off'\]/.test(ex), '5b each fix is its own switch (config enums)');
 ok(/retestOffsetPts .*\(0 to 50\)/.test(ex) && /retestMaxMin .*1 to 240/.test(ex), '5c the numbers are checked at startup (offset 0-50, minutes 1-240)');
 ok(/expireAt: r\.retest \? r\.retest\.expireAt : null/.test(ex) && /why === 'expired'/.test(ex), '5d the pending check passes the retest expiry and cancels on expired');
@@ -52,7 +52,7 @@ ok(/const lvl5 = r\.exitRule === 'level15' && r\.entryLevel && CONFIG\.reclaim4h
 ok(/placed && !x\.market && !x\.retest && CONFIG\.reclaim4h\.shadow === 'on'/.test(ex), '5g no option-2 shadow for a retest limit');
 ok(/x\.retest \? x\.trailFrom : x\.entry/.test(ex), '5h a retest keeps the close\'s trail levels');
 ok(!/reclaim4hLib\.levelsBetween/.test(ex), '5i the executor no longer counts late3 itself (one rule, in the lib, before a retest moves the entry)');
-ok(/late3='on'/.test(sh), '5j set-reclaim4h.sh resets late3 to on (its default list)');
+ok(/late3='off'/.test(sh) && /retestEntry='off'/.test(sh), '5j set-reclaim4h.sh resets late3 and retestEntry to off (its default list)');
 ok(/levelExit5m/.test(sh) && /noSweepSessions/.test(sh) && /retestEntry/.test(sh) && /retestOffsetPts/.test(sh) && /retestMaxMin/.test(sh), '5k set-reclaim4h.sh knows the new switches');
 
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
