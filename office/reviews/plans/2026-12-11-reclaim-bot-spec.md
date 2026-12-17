@@ -78,3 +78,7 @@ P4H read is journaled as a shadow row.
 "No only use the high time frame reclaims as relevant opens (monthly, weekly, 4hr, 1hr, & institutional levels)". From r2.2 the
 15m and 30m opens are journal reference only: never a target (T1/T2/T3), an L2/L3 entry level or a trail level. Opens that count:
 monthly, weekly, 4H, 1H, plus the institutional levels (PDH/PDL, PDC, daily open, previous week high/low, and the rest of Levels PRO).
+
+## Sweeps (Mac 12/17)
+Asked whether L4/S4 sweeps (61 of 79 offline full stops in the reviewer's sim) should be record-only, Mac answered "I want full setup now":
+all setups trade in r2.2 (`reclaim4h.sweepSetups` default "trade"; "record" is a switch).
