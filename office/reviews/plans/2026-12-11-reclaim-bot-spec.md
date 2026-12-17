@@ -73,3 +73,8 @@ Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle"
 price-action engine: the first qualifying push away from the 4H open is the extreme, and the 5m close back through the open sets
 the side (it can flip on every qualifying reclaim). `directionSource` default "priceAction"; "p4h" stays as a setting, and the
 P4H read is journaled as a shadow row.
+
+## Relevant opens (Mac 12/17)
+"No only use the high time frame reclaims as relevant opens (monthly, weekly, 4hr, 1hr, & institutional levels)". From r2.2 the
+15m and 30m opens are journal reference only: never a target (T1/T2/T3), an L2/L3 entry level or a trail level. Opens that count:
+monthly, weekly, 4H, 1H, plus the institutional levels (PDH/PDL, PDC, daily open, previous week high/low, and the rest of Levels PRO).
