@@ -1,0 +1,210 @@
+//@version=5
+indicator("rceng parity v4.7c", overlay = false, max_bars_back = 5000)
+ptf = input.string("240", "parent TF")
+off = input.int(0, "offset", minval = 0, maxval = 4900)
+dm = input.int(0, "dmode")
+
+f_rcEng(simple float tol, simple float rtz, simple float zp, simple float leg0, simple float etol, simple int dmode, simple float legPct, simple float bandPct) =>
+    var float O = na
+    var float H = na
+    var float L = na
+    var int dir = 0
+    var int ph = 0
+    var float ext = na
+    var float rcl = na
+    var float rtX = na
+    var int nR = 0
+    var int phT = na
+    var int cont = 0
+    var float pO = na
+    var float pC = na
+    var float pH = na
+    var float pL = na
+    var int tS = na
+    var float lastC = na
+    var bool away = false
+    var int drvL = 0
+    var int T = 0
+    var float avgR = na
+    var int nF = 0
+    int t4e = time(ptf)
+    int prevPh = ph
+    bool nb = not na(t4e) and t4e != nz(tS, -1)
+    if nb
+        if not na(O)
+            // v4.1 4H TREND (Mac 12/10): it changes only when a 4H candle engulfs the previous 4H body the opposite way;
+            // a continuation or a correction keeps it. Unset (0) until the first engulf, seeded from the first closed candle's color.
+            if dmode != 2
+                // v4.2 (Mac 12/11): T = the previous 4H body color; a doji leaves it unset (either side)
+                T := lastC > O + tol ? 1 : lastC < O - tol ? -1 : 0
+            else if not na(pO)
+                float tbt = math.max(pO, pC)
+                float tbb = math.min(pO, pC)
+                if O >= tbt - etol and lastC < tbb
+                    T := -1
+                else if O <= tbb + etol and lastC > tbt
+                    T := 1
+                else if T == 0
+                    T := lastC > O ? 1 : lastC < O ? -1 : 0
+            // v4.4: average 4H range (20-candle EMA) sizes the minimum extreme leg
+            avgR := na(avgR) ? H - L : avgR + (H - L - avgR) / 20.0
+            pO := O
+            pH := H
+            pL := L
+            pC := lastC
+        O := open
+        H := high
+        L := low
+        dir := 0
+        ph := 1
+        ext := na
+        rcl := na
+        rtX := na
+        nR := 0
+        cont := 0
+        tS := t4e
+        away := false
+        drvL := 0
+        nF := 0
+        phT := time_close
+    else if not na(O)
+        H := math.max(H, high)
+        L := math.min(L, low)
+    lastC := close
+    // v4.3 (Mac 12/14): in Price action mode the extreme side comes from the path (the first push away from the open);
+    // T (the P4H color) is shown, not used. "Once we reclaim that 4hr open the body is making itself."
+    int Ts = dmode == 0 ? 0 : T
+    // v4.4: an extreme must be a real push: at least legPct of the average 4H range (and at least leg0 points)
+    float legE = dmode == 0 and not na(avgR) ? math.max(leg0, legPct * avgR) : leg0
+    // v4.5 doji band (Mac 12/14): closes within this distance of the open are chop; a close beyond it is price deciding to expand
+    float band = dmode == 0 and not na(avgR) ? bandPct * avgR : tol
+    if not na(O)
+        float extPrev = ext
+        int cs = close > O + tol ? 1 : close < O - tol ? -1 : 0
+        // v4.1: the extreme is on the side against the 4H trend; a close with the trend first is no extreme yet
+        if ph == 1 and Ts == 0 and cs != 0 and (cs == -1 ? H - O : O - L) >= legE and (cs == -1 ? H - O >= O - L : O - L >= H - O)
+            // v4.3 wick extreme, price-action mode: the first close is already back through the open after a push of legE+ the other way
+            dir := cs
+            ph := 3
+            nR += 1
+            rcl := cs == -1 ? low : high
+            away := false
+            cont := 0
+        else if ph == 1 and cs != 0 and (Ts == 0 or cs == -Ts)
+            dir := Ts == 0 ? -cs : Ts
+            ph := 2
+        else if ph == 1 and Ts != 0 and cs == Ts and (Ts == -1 ? H - O : O - L) >= legE
+            // v4.1 wick extreme (Mac 12/10): price pushed at least legE against the trend intrabar, then a 5m candle
+            // closed with the trend: that push was the extreme and this close is the reclaim
+            dir := Ts
+            ph := 3
+            nR += 1
+            rcl := Ts == -1 ? low : high
+            away := false
+            cont := 0
+        if dir != 0
+            ext := dir == 1 ? L : H
+            bool newExt = not na(extPrev) and (dir == 1 ? low < extPrev : high > extPrev)
+            if ph == 2
+                if cs == dir
+                    if math.abs(O - ext) >= legE
+                        ph := 3
+                        nR += 1
+                        rcl := dir == 1 ? high : low
+                        cont := 0
+                        away := false
+                        drvL := 0
+                    else if Ts != 0
+                        ph := 1
+                        ext := na
+                    else
+                        dir := -dir
+                        ext := dir == 1 ? L : H
+            else if ph >= 3 and ph <= 5
+                if cs == -dir and dmode == 0 and (dir == 1 ? H - O : O - L) >= legE
+                    // v4.5 price-action flip (Mac 12/14): the side ran a full leg, then a close beyond the doji band on the other side:
+                    // that run was the extreme and the body is now building the other way. No limit per 4H; inside the band = chop
+                    nF += 1
+                    dir := -dir
+                    ext := dir == 1 ? L : H
+                    ph := 3
+                    nR += 1
+                    rcl := dir == 1 ? high : low
+                    away := false
+                    cont := 0
+                else if cs == -dir
+                    ph := 6
+                    cont := 0
+                else
+                    bool touch = away and (dir == 1 ? low <= O + rtz : high >= O - rtz)
+                    if ph == 3
+                        if (dir == 1 ? close > rcl : close < rcl) or (dmode == 0 and (dir == 1 ? close - O : O - close) >= band)
+                            ph := 4
+                        else if touch
+                            ph := 5
+                            away := false
+                            rtX := dir == 1 ? high : low
+                    else if ph == 4
+                        if touch
+                            ph := 5
+                            away := false
+                            rtX := dir == 1 ? high : low
+                    else
+                        if dir == 1 ? close > rtX : close < rtX
+                            ph := 4
+                            cont := 1
+                        else
+                            rtX := dir == 1 ? math.max(rtX, high) : math.min(rtX, low)
+            else if ph == 6
+                if dmode == 0 and cs == -dir and (dir == 1 ? H - O : O - L) >= legE
+                    // v4.4 price-action flip (Mac 12/14: "once we reclaim that 4hr open the body is making itself"):
+                    // the failed side ran a full leg and price closed back through the open: that run was the extreme
+                    nF += 1
+                    dir := -dir
+                    ext := dir == 1 ? L : H
+                    ph := 3
+                    nR += 1
+                    rcl := dir == 1 ? high : low
+                    away := false
+                    cont := 0
+                else if cs == dir
+                    ph := 3
+                    nR += 1
+                    rcl := dir == 1 ? high : low
+                    away := false
+                else if newExt
+                    ph := 2
+            if ph >= 3 and ph <= 5
+                away := away or (dir == 1 ? low > O + rtz : high < O - rtz)
+    if ph != prevPh
+        phT := time_close
+    if ph == 2 and not na(pL) and (dir == 1 ? close < pL : close > pH)
+        drvL := 1
+    float zE = dir == 1 ? ext + (O - ext) * zp : dir == -1 ? ext - (ext - O) * zp : na
+    int inZ = dir != 0 and not na(zE) and (dir == 1 ? close <= zE : close >= zE) ? 1 : 0
+    int drv = ph == 2 ? drvL : 0
+    float bt = math.max(pO, pC)
+    float bb = math.min(pO, pC)
+    int eng = na(pO) or na(O) ? 0 : O >= bt - etol and close < bb ? -1 : O <= bb + etol and close > bt ? 1 : 0
+    [ph, dir, O, ext, rcl, rtX, nR, phT, cont, inZ, drv, eng, tS, zE, time_close, T, avgR, nF, legE, band]
+
+
+[ph, dir, O, ext, rcl, rtX, nR, phT, cont, inZ, drv, eng, tS, zE, tc, T, avgR, nF, legE, band] = f_rcEng(syminfo.mintick, 5.0, 0.35, 2.0, 4 * syminfo.mintick, dm, 0.05, 0.05)
+plot(time[off], "t")
+plot(open[off], "o")
+plot(high[off], "h")
+plot(low[off], "l")
+plot(close[off], "c")
+plot(ph[off], "ph")
+plot(dir[off], "dir")
+plot(O[off], "O")
+plot(ext[off], "ext")
+plot(nR[off], "nR")
+plot(nF[off], "nF")
+plot(avgR[off], "avgR")
+plot(tS[off], "tS")
+plot(T[off], "T")
+plot(rcl[off], "rcl")
+plot(cont[off], "cont")
+plot(legE[off], "legE")
+plot(band[off], "band")

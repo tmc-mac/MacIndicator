@@ -1,0 +1,39 @@
+{
+ "parent": "1H",
+ "dmode": "priceAction",
+ "bars": 4915,
+ "windows": 411,
+ "from": "2026-11-23T04:00:00.000Z",
+ "to": "2026-12-17T07:15:00.000Z",
+ "seed": {
+  "avgR": 245.07212754581164,
+  "T": 1
+ },
+ "phDirAgree": 4915,
+ "phDirPct": 100,
+ "allFieldsAgree": 4915,
+ "perFieldDiffs": {
+  "tS": 0,
+  "ph": 0,
+  "dir": 0,
+  "O": 0,
+  "ext": 0,
+  "nR": 0,
+  "nF": 0,
+  "avgR": 0,
+  "T": 0,
+  "rcl": 0,
+  "cont": 0,
+  "legE": 0,
+  "band": 0
+ },
+ "tvPhaseBars": {
+  "1": 6,
+  "2": 2445,
+  "3": 699,
+  "4": 1571,
+  "5": 181,
+  "6": 13
+ },
+ "firstDiffs": []
+}
