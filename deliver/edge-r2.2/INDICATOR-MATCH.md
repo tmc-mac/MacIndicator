@@ -4,9 +4,10 @@ Mac 12/17: "if the bot can do this same thing we will have a fully autonomous sy
 Source of the indicator: deliver/4h-live-model/v4.0/4H-Live-Model-v4.0.pine (header v4.7c). The project file 4H-Live-Model-v4.1.pine is an older version (12/10). Which one is on Mac's chart is not confirmed.
 
 ## Counts
-- **Match: 11**
+- **Match: 12** (row 10 late3 is now built in, 12/17 evening)
 - **Partial: 5**
-- **Missing in the bot: 3**
+- **Missing in the bot: 2**
+- **Bot trades differently from the indicator by Mac's 12/17 "Both" (the full-stop fixes): 3** (rows 23-25)
 - **Bot does more than the indicator (spec conflicts for Mac): 2** (plus conflict 2 inside a partial row)
 - **Indicator rule the bot leaves out by Mac's ruling: 1** (the 1.5R GO / SKIP, Mac 12/10)
 
@@ -21,8 +22,8 @@ Source of the indicator: deliver/4h-live-model/v4.0/4H-Live-Model-v4.0.pine (hea
 | 6 | P4H colour as the direction (an indicator option) | directionSource 'p4h' (switch) | match | xcheck 0 differences |
 | 7 | 1H engine read beside the 4H | journaled every 5m close (reclaim4h_control), not a trade filter | partial | 1H parity 4,915 / 4,915; the bot does not gate entries on it |
 | 8 | REVERSAL state (engulf / drive-through) with the SELL / BUY RETEST line | price-action flips give S1 / L1 at the flip; the engulf flip (L5) only in p4h mode; no RETEST-line entry | partial | code read |
-| 9 | AT LEVEL: a sweep at a level graded A+ | L4 / S4 sweep setup trades sweeps at levels, no grade | partial | code read; sweeps trade by default |
-| 10 | "N levels in / late (3+)" (Mac chose late3, 12/10) | not in the r2.2 engine (late3 exists only on the old r20 engine, shipped off) | missing | code read |
+| 9 | AT LEVEL: a sweep at a level graded A+ | L4 / S4 sweep setup trades sweeps at levels, no grade; none in the NY session since 12/17 (row 24) | partial | code read; xcheck (103 NY sweep skips) |
+| 10 | "N levels in / late (3+)" (Mac chose late3, 12/10) | late3 'on' (12/17 evening): skip at 3+ levels strictly between the 4H open and the entry, counted at the close | match | xcheck 761 / 761, the late3 skips included (234) |
 | 11 | ACCEPTED after 3 chart-timeframe closes past the 4H open | not read (display only in the indicator, no trade effect there either) | missing | code read |
 
 ## Executing (entries, stops, targets)
@@ -39,6 +40,9 @@ Source of the indicator: deliver/4h-live-model/v4.0/4H-Live-Model-v4.0.pine (hea
 | 20 | T1 and T2 only | T1, T2 and T3 (3 lots) | bot extra (conflict 1) | Mac's written spec 12/11 |
 | 21 | Targets from the level set above | also 1H open / high / low, NY high / low and London open | bot extra (conflict 3) | Mac's written spec 12/11 |
 | 22 | GO only at 1.5R or better, else SKIP | no 1.5R rule | left out by Mac's ruling 12/10 | reviewer: only 29 of 241 entries would pass 1.5R |
+| 23 | Enter on the Close (row 12) | retestEntry 'on': after the expansion close, L1 / L1b rest a limit 3 pts past the 4H open (L4: past the swept level); cancelled at T1, after 60 min, on a flip or late in the 4H | bot differs (Mac 12/17 "Both") | RESEARCH.md; xcheck retest prices 0 differences |
+| 24 | Sweeps in any session | noSweepSessions 'ny': no L4 / S4 closing 05:30-15:00 PT | bot differs (Mac 12/17 "Both") | RESEARCH.md (NY sweeps were most full stops) |
+| 25 | Level trades invalid on the chart's own read | levelExit5m 'on': L2-L5 also exit on a 5m close back through their level (the 15m close before) | bot differs (Mac 12/17 "Both") | RESEARCH.md; unit test 5f |
 
 Not compared: the dashboard, path line, side candles, colours and alerts (display; the bot journals every read instead).
 

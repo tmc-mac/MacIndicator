@@ -25,12 +25,12 @@ LEGPCT, BANDPCT, ETOL = 0.05, 0.05, 1.0
 # legs: 3+ contracts split over T1 / T2 / T3 as evenly as possible (the extra contracts go to T1 first); 2 contracts = T1 + T2; 1 contract = T1 only
 SIZE = os.environ.get('SIM_SIZE', 'fixed3'); RISK = float(os.environ.get('SIM_RISK', '0')); MAXQTY = int(os.environ.get('SIM_MAXQTY', '15'))
 MAXSTOP = float(os.environ.get('SIM_MAXSTOP', '0')); DAYSTOP = float(os.environ.get('SIM_DAYSTOP', '0'))
-# stop study (12/17, Mac "Test the stop fixes"; offline only, the bot is unchanged; all off = the bot):
+# stop study (12/17, Mac "Test the stop fixes"):
 # SIM_FAIL5 on: L2 / L3 / L4 also exit on a 5m close back through their level (the bot waits for the 15m close); L1 / L1b already exit on a 5m close back through the 4H open
 # SIM_BE on: when T1 fills the other contracts' stop moves to the entry fill (the bot has no break-even at T1, Mac 12/11; the 15m trail can still move it further)
 # SIM_LATE3 n: skip a setup when n or more distinct levels lie strictly between the 4H open and the entry in the trade direction (the indicator's "levels in / late (3+)", counted from the 4H open)
-FAIL5 = os.environ.get('SIM_FAIL5', 'off') == 'on'; BE = os.environ.get('SIM_BE', 'off') == 'on'; LATE3 = int(os.environ.get('SIM_LATE3', '0'))
-# research (12/17, Mac "Continue doing research to fix our issue"; offline only, all off = the bot):
+FAIL5 = os.environ.get('SIM_FAIL5', 'on') == 'on'; BE = os.environ.get('SIM_BE', 'off') == 'on'; LATE3 = int(os.environ.get('SIM_LATE3', '3'))
+# research (12/17, Mac "Continue doing research to fix our issue"); defaults = the bot as shipped after Mac's 12/17 "Both": SIM_FAIL5 on, SIM_LATE3 3, SIM_NOSWEEP ny, SIM_RETEST on (+3 pts, 60 min); the other research options off:
 # SIM_SSTOP level|swing5|swing15: a tighter stop instead of beyond the extreme (only when tighter): level = the reclaimed level (4H open for L1 / L1b, the setup level for L2-L4);
 #   swing5 / swing15 = the nearest 5m / 15m pivot between the entry and the extreme. SIM_SBUF points beyond it (default 3). SIM_SMIN: keep the old stop when the new one is closer than this to the entry (default 8)
 # SIM_TX "N:X": exit at market when the trade is not X points in favour within N minutes of the fill (before T1)
@@ -41,9 +41,9 @@ SSTOP = os.environ.get('SIM_SSTOP', 'off'); SBUF = float(os.environ.get('SIM_SBU
 TX = os.environ.get('SIM_TX', ''); TXN, TXX = (int(TX.split(':')[0]), float(TX.split(':')[1])) if TX else (0, 0.0)
 # SIM_MINSTOP x: widen a stop closer than x points to x points from the entry. SIM_NOSWEEP sessions: skip L4 / S4 whose signal closes in those sessions (comma list of asia, london, ny; NY = 05:30-13:00 PT, London = 00:00-05:30, Asia = 15:00-24:00)
 # SIM_H1 with|notagainst: skip a setup unless the 1H engine (same engine on 1H windows) shows the trade direction in reclaim/expansion/retest (with), or skip only when it shows the other direction (notagainst)
-MINSTOP = float(os.environ.get('SIM_MINSTOP', '0')); NOSWEEP = [x for x in os.environ.get('SIM_NOSWEEP', '').split(',') if x]; H1F = os.environ.get('SIM_H1', 'off')
+MINSTOP = float(os.environ.get('SIM_MINSTOP', '0')); NOSWEEP = [x for x in os.environ.get('SIM_NOSWEEP', 'ny').split(',') if x and x != 'off']; H1F = os.environ.get('SIM_H1', 'off')
 def sess_of(t): m = pt_min(t); return "asia" if m >= 900 else "london" if m < 330 else "ny"
-RETEST = os.environ.get('SIM_RETEST', 'off') == 'on'; RTOFF = float(os.environ.get('SIM_RTOFF', '1')); RTMAX = int(os.environ.get('SIM_RTMAX', '60'))
+RETEST = os.environ.get('SIM_RETEST', 'on') == 'on'; RTOFF = float(os.environ.get('SIM_RTOFF', '3')); RTMAX = int(os.environ.get('SIM_RTMAX', '60'))
 def levels_in(G, d, entry):
     o = [g[0] for g in G if '4H Open' in g[1].split('/')]
     if not o: return 0

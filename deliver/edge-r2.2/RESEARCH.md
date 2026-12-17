@@ -2,7 +2,9 @@
 
 Mac: "We still are not fixing the issue at hand which is the huge full stops", then "Continue doing research to fix our issue".
 
-**Offline estimate only.** Nothing in the bot, the install or its defaults changed. Every number comes from `tests/sim22.py` replaying the
+**Update 12/17 evening:** Mac picked "Both". "N+retest3" below (the 5m level exit, late3, no NY sweeps, the retest entry +3 pts / 60 min) is now built into r2.2 as four switches, on by default (executor 68a5bb09, still NOT READY); the bot replay reproduces this table's row exactly (TESTS.md 0b).
+
+**Offline estimate only.** When this study was written nothing in the bot, the install or its defaults had changed. Every number comes from `tests/sim22.py` replaying the
 11 saved 1m days (10/23 to 11/06) with the expansion close on, 3 contracts and targets as built. These are the only saved 1m days in the repos and
 project files; TradingView 5m bars for 11/22 to 12/17 exist but have no 1m or daily bars, so they were not used.
 

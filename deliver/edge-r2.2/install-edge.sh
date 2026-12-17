@@ -23,7 +23,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$1" && pwd) || { echo "STOP: no such folder: $1"; exit 1; }
 D=${MACBOT_DIR:?set MACBOT_DIR to the bot directory on the host}; SVC=mac-bot-live.service
 BACKROOT=${MACBOT_BACKUP_ROOT:-$(dirname "$D")}
-NEW8=d8674f3d; PSVC=mac-bot-proxy.service; FROMF=""; BASE8=""; BASEN=""
+NEW8=68a5bb09; PSVC=mac-bot-proxy.service; FROMF=""; BASE8=""; BASEN=""
 WANT=$(sha256sum < "$SRC/live-executor.js" 2>/dev/null | cut -c1-8)
 line() { echo; echo "==================== $1 ===================="; }
 die() { echo "STOP: $1. Nothing changed."; exit 1; }

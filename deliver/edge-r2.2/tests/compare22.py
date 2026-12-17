@@ -5,7 +5,7 @@ full stop = every leg left at the original stop."""
 import json, os, subprocess, sys
 SIM, DATA, OUT = sys.argv[1:4]
 DAYS = ["2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"]
-BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="on", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on")
+BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="on", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on", SIM_FAIL5="off", SIM_LATE3="0", SIM_NOSWEEP="off", SIM_RETEST="off")   # pinned: the r2.2 build before the full-stop fixes (12/17)
 CONFIGS = [
     ("BASE r2.2 (priceAction, ltfOpens journal, favor ON (Mac 12/17), sweeps trade)", {}),
     ("directionSource p4h", dict(SIM_DIR="p4h")),

@@ -12,6 +12,15 @@ Run by the thread that finished the build after MacArthur hit its usage limit. N
 - Engine parity (parity/, unchanged engine): reproduced, 4H 4,973 / 4,973 and 1H 4,915 / 4,915 on all fields; the bot path 2,857 / 2,858 (4H) and 3,688 / 3,688 (1H).
 - NOT re-run: the rig (section 5) and the reviewer's gate (section 6). The rig is not in the repo.
 
+## 0b. Re-run 12/17 evening on the full-stop fixes build (executor 68a5bb09; Mac "Both")
+Same machine as section 0 (Node v22, Python 3 -I, the rebuilt 11 days).
+- Suites: reclaim22-unit 38 / 0, reclaim22-ltfopens 18 / 0, reclaim22-fixes 34 / 0 (new: late3 count, session of a close, retest price, retest expiry, executor wiring), rc22-machine 40 / 0 (new 11a-11f: the retest limit in the real state machine: rests at level + 3, expired cancel row, restart keeps the expiry, fill managed, L1 retest without an entry level), reclaim21-unit 65 / 0, rc21-machine 29 / 0, reclaim4h-unit 66 / 0, rc4-machine 19 / 0. Total 309 / 0.
+- node --check on all .js / .cjs files and bash -n on the scripts: OK. tree/SHA256SUMS verifies.
+- xcheck22 with the shipped switches (late3 on, noSweepSessions ny, retestEntry on +3): 3,036 closes, 761 / 761 signals, 0 only-in-one, 0 field differences. The compare now includes the late3 (234) and no-sweep-session (103) skips; 405 entry prices differ from the afternoon build because of the retest, and the bot and the simulator agree on all of them.
+- sim22.py defaults are now the shipped bot (SIM_FAIL5 on, SIM_LATE3 3, SIM_NOSWEEP ny, SIM_RETEST on, SIM_RTOFF 3). compare22 / sizing22 / stops22 / research22 pin the afternoon values so their earlier tables still reproduce.
+- The 11-day replay with the sim's defaults (no SIM_ fix variables set): 114 trades, 29 wins, 23 full stops (-$2,196), biggest -$306, worst day -$621, worst stretch -$886, +$5,405.50 gross, +$5,152.42 after fees; tune days +$1,699.10, check days +$3,453.32. Identical to RESEARCH.md's "N+retest3".
+- NOT re-run: the rig and the reviewer's gate (NOT-READY.md).
+
 ## 1. Engine parity with the 4H Live Model v4.7c Pine on TradingView (parity/)
 Method: f_rcEng was extracted verbatim (rceng47c.pine; parent TF as an input, inputs as in the indicator). It was run on TradingView with CME_MINI:MNQ1!, 5m, full ETH, in 1000-bar pages with overlap (0 conflicts on merge). lib/candleEngine.js was fed the same OHLC. avgR and T are seeded from TradingView at the first parent boundary of the data (TV calculates on more history than it returns). The forming last bar is left out. Thirteen fields are compared per bar: tS, ph, dir, O, ext, nR, nF, avgR, T, rcl, cont, legE, band.
 

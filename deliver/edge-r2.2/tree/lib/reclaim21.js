@@ -6,7 +6,7 @@
 const R = require('./reclaim4h'), CE = require('./candleEngine');
 const VERSION = 'reclaim21-r2.2';
 const M1 = 60000, M5 = 300000, M15 = 900000, H1 = 3600000;
-const D21 = Object.freeze({ tol: 0.25, pad: 1.0, capPts: 150, dojiPct: 0.10, lateMin: 15, t1MinPts: 1.0, dedupePts: 0.5, contracts: 3, maxRiskUsd: 900, pointValue: 2 });
+const D21 = Object.freeze({ tol: 0.25, pad: 1.0, capPts: 150, dojiPct: 0.10, lateMin: 15, t1MinPts: 1.0, dedupePts: 0.5, contracts: 3, maxRiskUsd: 900, pointValue: 2, retestOffsetPts: 3, retestMaxMin: 60 });
 
 // ---------- bars ----------
 function aggregate(m1, ms, nowMs = Infinity) {   // closed buckets of ms built from 1m bars (bucket end <= nowMs)
@@ -90,6 +90,24 @@ function targets(groups, dir, entry, t1MinPts = D21.t1MinPts) {
   const c = groups.filter(g => (g.price - entry) * dir > t1MinPts + 1e-9).sort((a, b) => (a.price - b.price) * dir);
   return [c[0] || null, c[1] || null, c[2] || null];
 }
+// edge r2.2 full-stop fixes (Mac 12/17 "Both"; study RESEARCH.md):
+// late3: the levels strictly between the 4H open and the entry in the trade direction (the 4H open = the group named '4H Open'; 0 when the entry is not beyond it)
+function levelsIn21(groups, dir, entry, tol = D21.tol) {
+  const o = (groups || []).find(g => String(g.name).split('/').includes('4H Open')); if (!o) return 0;
+  if (!((entry - o.price) * dir > 0)) return 0;
+  const lo = Math.min(o.price, entry), hi = Math.max(o.price, entry);
+  return groups.filter(g => g.price > lo + tol && g.price < hi - tol).length;
+}
+// the session of a close (PT): asia 15:00-24:00, london 00:00-05:30, ny 05:30-15:00 (the entry windows block 13:05-15:00 anyway)
+function sessionOf21(closeT) { const m = R.ptMinutes(closeT - 1); return m >= 900 ? 'asia' : m < 330 ? 'london' : 'ny'; }
+// retest entry: an L1 / L1b / L4 rests a limit retestOffsetPts past the reclaimed level (the 4H open / the swept level) instead of entering at the close; stop, T1-T3
+// and the trail levels stay as at the close. null when that price is not between the stop and the close (the market entry stands).
+function retestOf21({ dir, closeEntry, stop, levelPrice, offset = D21.retestOffsetPts }) {
+  if (!Number.isFinite(levelPrice)) return null;
+  const e = levelPrice + dir * offset;
+  if (!((closeEntry - e) * dir > 0) || !((e - stop) * dir > 0)) return null;
+  return e;
+}
 function capStop(dir, entry, raw, cap = D21.capPts) { return dir === 1 ? Math.max(raw, entry - cap) : Math.min(raw, entry + cap); }
 function legsFor3(t) { const has2 = !!t[1], has3 = !!(t[1] && t[2]); return { leg1: 1, leg2: has2 ? 1 : 0, runner: has2 ? 1 : 2, t3: has3 }; }
 
@@ -153,8 +171,9 @@ function trail21({ dir, entry, trailLevels = [], close, curStop, tol = D21.tol, 
 }
 function levelFailed({ dir, level, close, tol = D21.tol }) { return dir === 1 ? close < level - tol : close > level + tol; }
 // a resting L2 / L3 limit: cancel reason or null. hiLo = { h, l } traded since the arm (1m bars + the live price)
-function pendingCancel21({ dir, t1, hiLo, dirNow, now, h4End, lateMin = D21.lateMin }) {
+function pendingCancel21({ dir, t1, hiLo, dirNow, now, h4End, lateMin = D21.lateMin, expireAt = null }) {
   if (t1 != null && hiLo && (dir === 1 ? hiLo.h >= t1 : hiLo.l <= t1)) return 'next-level';
+  if (expireAt != null && now >= expireAt) return 'expired';   // edge r2.2: a retest limit rests retestMaxMin at most
   if (dirNow !== dir) return 'flip';
   if (h4End - now <= lateMin * 60000) return 'late4h';
   return null;
@@ -292,6 +311,17 @@ function scanClose21({ m1, candles, bars5, b15, closeT, refs = {}, cfg, new5 = t
     if (x.l1 && c.flipped) d.skip.push('after-flip');
     if (x.ez) d.skip.push('extreme-zone');
     if (x.sweep && cfg.sweepSetups === 'record') d.skip.push('sweep-record');   // edge r2.2: reclaim4h.sweepSetups 'record' = the L4 / S4 row, no order
+    // edge r2.2 full-stop fixes (Mac 12/17 "Both"): late3 at the close, no sweeps in the listed sessions, the retest entry
+    if (cfg.late3 === 'on') { d.levelsIn = levelsIn21(x.groups, x.dir, x.entry); if (d.levelsIn >= 3) d.skip.push('late3'); }
+    if (x.sweep && cfg.noSweepSessions && cfg.noSweepSessions !== 'off' && String(cfg.noSweepSessions).split(',').includes(sessionOf21(closeT))) d.skip.push('no-sweep-session');
+    if (cfg.retestEntry === 'on' && (x.l1 || x.sweep)) {
+      const lv = x.l1 ? x.h4Open : x.level && x.level.price, e = retestOf21({ dir: x.dir, closeEntry: x.entry, stop: d.stop, levelPrice: lv, offset: Number.isFinite(cfg.retestOffsetPts) ? cfg.retestOffsetPts : D21.retestOffsetPts });
+      if (e != null) {
+        x.retest = { from: x.entry, levelPrice: lv, offset: e - lv };
+        x.trailFrom = x.entry; x.entry = e; x.market = false;
+        d.entry = e; d.riskPts = Math.round((e - d.stop) * x.dir * 100) / 100; d.retest = x.retest;
+      }
+    }
     d.dirSource = c.source; d.shadowDir = c.shadowDir || null; d.point = x.point || null;
     x.d = d;
   }
@@ -302,4 +332,4 @@ function scanClose21({ m1, candles, bars5, b15, closeT, refs = {}, cfg, new5 = t
   return { ctx: c, cands: out, shadows };
 }
 
-module.exports = { VERSION, LTF_OPENS, IND_LEVELS, ltfOpenRef, paRead, p4hRead, paPoints, shadowStep21, groups21, ctx21, scanClose21, D21, aggregate, p4hOf, dirInfo, flipScan, directionAt, levelsAsOf, dedupe, targets, capStop, legsFor3, alignedAt, l1Kind, sweepAt, acceptAt, extremeZone, decide21, trail21, levelFailed, pendingCancel21, simulate21 };
+module.exports = { levelsIn21, sessionOf21, retestOf21, VERSION, LTF_OPENS, IND_LEVELS, ltfOpenRef, paRead, p4hRead, paPoints, shadowStep21, groups21, ctx21, scanClose21, D21, aggregate, p4hOf, dirInfo, flipScan, directionAt, levelsAsOf, dedupe, targets, capStop, legsFor3, alignedAt, l1Kind, sweepAt, acceptAt, extremeZone, decide21, trail21, levelFailed, pendingCancel21, simulate21 };

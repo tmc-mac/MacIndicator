@@ -1,3 +1,14 @@
+# edge r2.2 (12/17 evening): the full-stop fixes (Mac 12/17 "Both", after the study in RESEARCH.md)
+
+Mac: "We still are not fixing the issue at hand which is the huge full stops", then "Both". Each fix is its own switch in `reclaim4h`; shipped value first, the other value = the 12/17 afternoon build (executor d8674f3d).
+- **late3** (`late3: 'on'` | 'off'): skip a setup with 3 or more levels strictly between the 4H open and the entry (the indicator's "levels in / late (3+)"). Decided in lib/reclaim21.js at the close, before a retest moves the entry. The executor's own r20 late3 count is gone.
+- **5m level exit** (`levelExit5m: 'on'` | 'off'): L2-L5 also get out on a 5m close back through their level (the 15m close stays). L1 / L1b already used the 5m close back through the 4H open. Exit kind `level-failed`, journal `tf: '5m'`.
+- **No NY sweeps** (`noSweepSessions: 'ny'` | 'off'): no L4 / S4 whose signal closes 05:30-15:00 PT (skip `no-sweep-session`). Most full stops were NY sweeps.
+- **Retest entry** (`retestEntry: 'on'` | 'off'; `retestOffsetPts: 3`, `retestMaxMin: 60`): L1 / L1b / L4 rest a 3-lot LIMIT 3 pts past the reclaimed level (L1: the 4H open, L4: the swept level) instead of a market order at the close. Stop, T1-T3 and the trail levels stay as at the close. When that price is not between the stop and the close, the market entry stands. The limit is cancelled at T1 (next-level), after 60 min (`expired`, the expiry is in the saved trade record so a restart does not reset it), on a flip, or with 15 min left in the 4H. A market setup does not cancel a resting retest limit; no option-2 shadow for a retest.
+- Sizing and targets unchanged: 3 contracts, one each at T1 / T2 / T3 (Mac has not picked a sizing; "Keep my spec" on the targets).
+- Offline estimate, the 11 saved days, in-sample (RESEARCH.md): 114 trades, 23 full stops (-$2,196), biggest loss -$306, worst day -$621, worst losing stretch -$886, +$5,152 after TopstepX fees. The 12/17 afternoon build: 170 trades, 28 full stops (-$7,104), biggest -$840, worst stretch -$3,223.50, +$2,503 after fees. 49 of 119 retest limits never fill; about 1 trade in 4 wins.
+- Files: lib/reclaim21.js (levelsIn21, sessionOf21, retestOf21, pendingCancel21 expiry, the scan), live-executor.js (switches, validation, rc21Pending expiry, rc21Enter retest record, the 5m level exit), lib/liveStateMachine.js (cancel text and row carry the limit price and the retest), tools/set-reclaim4h.sh (the new switches).
+
 # edge r2.2: the bot reads price like the 4H Live Model v4.7c (Mac 12/17) + the r2.1 review fixes (on top of edge r2.1)
 
 ## Trading changes (each behind a switch in `reclaim4h`, shipped value first; the other value = r2.1)

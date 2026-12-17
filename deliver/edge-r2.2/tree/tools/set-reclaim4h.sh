@@ -8,6 +8,7 @@
 #        shadow / alignedTag / late3  on|off   l1Stop extreme|reclaimCandle   levels full|study   stopCapPts (1-500)   fixedContracts (0-5)   maxRiskUsd (> 0)
 #        max4h (0-20)   dojiPct (0 to below 1)   trendTemplate on|off (engine r20 only)
 #        edge r2.2: directionSource priceAction|p4h   entryOnFavorClose on|off   sweepSetups trade|record   ltfOpens journal|trade   controlRead on|off   indicatorLevels on|off
+#        edge r2.2 full-stop fixes (all on as shipped): late3 on|off   levelExit5m on|off   noSweepSessions ny|off   retestEntry on|off   retestOffsetPts (0-50)   retestMaxMin (1-240)
 #        fixedContracts 1 or 2 is refused (the T1 / T2 / T3 plan needs 3 or more; 0 = sized by maxRiskPerTradeUsd)
 #   bash set-reclaim4h.sh clear       -> removes the reclaim4h and legacySetups lines: the shipped defaults apply. Run it BEFORE rolling back to r1.8 or older
 #                                        (those builds REFUSE TO START with a reclaim4h or legacySetups line).
@@ -20,13 +21,14 @@ case "$WANT" in show|live|record|off|trend-on|trend-off|legacy-on|legacy-off|cle
 PLAN=$(python3 -I - "$CFG" "$WANT" "${2:-}" "${3:-}" <<'PY'
 import json, os, sys
 path, want, key, val = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-ONOFF = ['engulfFlip', 'l1', 'l2', 'l4', 'l5', 'trail', 'holdPast4h', 'limitExpiry', 'keepLimitOnRestart', 'shadow', 'alignedTag', 'late3', 'trendTemplate']
+ONOFF = ['engulfFlip', 'l1', 'l2', 'l4', 'l5', 'trail', 'holdPast4h', 'limitExpiry', 'keepLimitOnRestart', 'shadow', 'alignedTag', 'late3', 'trendTemplate', 'levelExit5m', 'retestEntry']
 ENUM = dict({k: ['on', 'off'] for k in ONOFF}, engine=['r21', 'r20'], direction=['p4h', 'trend'], l1Stop=['extreme', 'reclaimCandle'], levels=['full', 'study'],
-            directionSource=['priceAction', 'p4h'], entryOnFavorClose=['off', 'on'], sweepSetups=['trade', 'record'], ltfOpens=['journal', 'trade'], controlRead=['on', 'off'], indicatorLevels=['on', 'off'])
-NUM = dict(stopCapPts=(1, 500, False), fixedContracts=(0, 5, True), maxRiskUsd=(1, 100000, False), max4h=(0, 20, True), dojiPct=(0, 0.99, False))
+            directionSource=['priceAction', 'p4h'], noSweepSessions=['ny', 'off'], entryOnFavorClose=['off', 'on'], sweepSetups=['trade', 'record'], ltfOpens=['journal', 'trade'], controlRead=['on', 'off'], indicatorLevels=['on', 'off'])
+NUM = dict(stopCapPts=(1, 500, False), fixedContracts=(0, 5, True), maxRiskUsd=(1, 100000, False), max4h=(0, 20, True), dojiPct=(0, 0.99, False), retestOffsetPts=(0, 50, False), retestMaxMin=(1, 240, True))
 DEF = dict(mode='live', engine='r21', direction='p4h', engulfFlip='on', l1='on', l2='on', l4='on', l5='on', l1Stop='extreme', stopCapPts=150, fixedContracts=3, maxRiskUsd=900, trail='on', holdPast4h='on',
-           limitExpiry='off', keepLimitOnRestart='on', shadow='on', alignedTag='on', levels='full', late3='off', max4h=0, dojiPct=0.10, trendTemplate='on',
-           directionSource='priceAction', entryOnFavorClose='on', sweepSetups='trade', ltfOpens='journal', controlRead='on', indicatorLevels='on')
+           limitExpiry='off', keepLimitOnRestart='on', shadow='on', alignedTag='on', levels='full', late3='on', max4h=0, dojiPct=0.10, trendTemplate='on',
+           directionSource='priceAction', entryOnFavorClose='on', sweepSetups='trade', ltfOpens='journal', controlRead='on', indicatorLevels='on',
+           levelExit5m='on', noSweepSessions='ny', retestEntry='on', retestOffsetPts=3, retestMaxMin=60)
 try: d = json.load(open(path)) if os.path.exists(path) else {}
 except Exception: print('BAD'); sys.exit(0)
 if not isinstance(d, dict): print('BAD'); sys.exit(0)
@@ -68,12 +70,14 @@ PY
 case "$PLAN" in ERR*) echo "STOP: ${PLAN#ERR }. Nothing changed."; exit 1;; esac
 if [ "$WANT" = show ]; then
   echo "4H reclaim settings in $CFG:"; echo "$PLAN"
-  if grep -q "candleEngineLib" "$D/live-executor.js" 2>/dev/null; then echo "installed bot: edge r2.2 or newer (knows every switch above)"
+  if grep -q "retestEntry" "$D/live-executor.js" 2>/dev/null; then echo "installed bot: edge r2.2 with the full-stop fixes or newer (knows every switch above)"
+  elif grep -q "candleEngineLib" "$D/live-executor.js" 2>/dev/null; then echo "installed bot: edge r2.2 before the full-stop fixes (knows every switch above except levelExit5m, noSweepSessions, retestEntry, retestOffsetPts, retestMaxMin)"
   elif grep -q "reclaim21Lib" "$D/live-executor.js" 2>/dev/null; then echo "installed bot: edge r2.1 (knows every switch above except directionSource, entryOnFavorClose, sweepSetups, ltfOpens, controlRead, indicatorLevels)"
   elif grep -q "reclaim4hLib" "$D/live-executor.js" 2>/dev/null; then echo "installed bot: edge r2.0 (knows mode, trendTemplate and legacySetups only)"
   else echo "installed bot: does NOT know reclaim4h / legacySetups (older than r2.0): such a line in config-local.json would stop it from starting"; fi
   exit 0
 fi
+case "${2:-}" in levelExit5m|noSweepSessions|retestEntry|retestOffsetPts|retestMaxMin) grep -q "retestEntry" "$D/live-executor.js" 2>/dev/null || { echo "STOP: reclaim4h.${2} needs edge r2.2 with the full-stop fixes (12/17 evening) or newer installed. Nothing changed."; exit 1; };; esac
 case "${2:-}" in directionSource|entryOnFavorClose|sweepSetups|ltfOpens|controlRead|indicatorLevels) grep -q "candleEngineLib" "$D/live-executor.js" 2>/dev/null || { echo "STOP: reclaim4h.${2} needs edge r2.2 or newer installed. Nothing changed."; exit 1; };; esac
 grep -q "reclaim21Lib" "$D/live-executor.js" 2>/dev/null || { echo "STOP: the installed bot is not edge r2.1 (install edge r2.1 first; for clear on an older bot edit the lines out by hand). Nothing changed."; exit 1; }
 EXPJ=$(echo "$PLAN" | sed -n 1p); read -r -a EDITS <<< "$(echo "$PLAN" | sed -n 2p)"

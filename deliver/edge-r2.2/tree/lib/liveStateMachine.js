@@ -1005,7 +1005,7 @@ class LiveStateMachine {
       return this.orphanEntryStep();
     }
     this.phase = 'PENDING_ENTRY'; this._startupCancel = !(this._rc21() && this.rc4KeepLimitOnRestart); this._stateArmed = true;   // edge r2.1: a reclaim limit is kept (its own cancel rules govern it)
-    if (!this._startupCancel) { try { this._manage('STARTUP_RECLAIM_LIMIT_KEPT', `The resting reclaim ${this.rc4.setup} limit ${st.entryOrderId} @ ${this.rc4.entryLevel ? this.rc4.entryLevel.price : '?'} left by the previous run is kept; the reclaim cancel rules (next level, flip, 15 min left, windows) govern it from the first poll.`, { entryOrderId: st.entryOrderId }); } catch (e2) { /* journal only */ } }
+    if (!this._startupCancel) { try { this._manage('STARTUP_RECLAIM_LIMIT_KEPT', `The resting reclaim ${this.rc4.setup} limit ${st.entryOrderId} @ ${this.rc4.retest ? this.rc4.entryRef : this.rc4.entryLevel ? this.rc4.entryLevel.price : '?'} left by the previous run is kept; the reclaim cancel rules (next level, flip, 15 min left, windows) govern it from the first poll.`, { entryOrderId: st.entryOrderId }); } catch (e2) { /* journal only */ } }
     else try { this._manage('STARTUP_PENDING_RESTORED', `The resting ${st.dir === 1 ? 'LONG' : 'SHORT'} ${st.contracts}x entry ${st.entryOrderId} left by the previous run was resumed under the bot's own pending-entry handling: it is being cancelled (verified; a fill wins and is protected at its actual size).`, { entryOrderId: st.entryOrderId, dir: st.dir, contracts: st.contracts, positionAtStart: posKnown ? (pos ? pos.size : 0) : 'unreadable' }); } catch (e) { /* journal only */ }
     this.saveState();
     try { await this.tick(); } catch (e) { this.log('  [startup-entry] first pass failed (non-fatal; the main loop retries): ' + e.message); }   // protection is not postponed
@@ -1062,7 +1062,7 @@ class LiveStateMachine {
     const unfilled = { orderId: this.entryOrderId, dir: this.dir, price: this.intendedEntryPrice, stop: this.stopPriceIntended, entryType: this.entryType, reason: cancelReason, ageMs: Number.isFinite(this.entrySignalTime) ? Date.now() - this.entrySignalTime : null, t: Date.now() };
     try { this._manage(code, manageText, { ...((typeof manageExtra === 'function' ? manageExtra(result) : manageExtra) || {}), ageSec: unfilled.ageMs != null ? Math.round(unfilled.ageMs / 1000) : null, entry: unfilled.price, entryType: unfilled.entryType }); } catch (e) { /* journal only */ }   // r9.6: rows carry age + planned entry (MacShip ask)
     if (noteTitle) this.notify(noteTitle, noteText, { tags: 'octagonal_sign' });
-    if (this._rc21()) { const r = this.rc4; try { this.journal({ type: 'reclaim4h_cancel', t: Date.now(), setupId: r.setup, dir: this.dir, reason: r.cancelWhy || cancelReason, levelName: r.entryLevel ? r.entryLevel.name : null, levelPrice: r.entryLevel ? r.entryLevel.price : null, stop: r.stop, t1: r.t1, t2: r.t2 ?? null, t3: r.t3 ?? null, aligned: r.aligned ?? null, armT: r.armT ?? null, entryOrderId: unfilled.orderId, switches: r.switches ?? null }); } catch (e2) { /* journal only */ } }
+    if (this._rc21()) { const r = this.rc4; try { this.journal({ type: 'reclaim4h_cancel', t: Date.now(), setupId: r.setup, dir: this.dir, reason: r.cancelWhy || cancelReason, levelName: r.entryLevel ? r.entryLevel.name : null, levelPrice: r.entryLevel ? r.entryLevel.price : null, stop: r.stop, t1: r.t1, t2: r.t2 ?? null, t3: r.t3 ?? null, aligned: r.aligned ?? null, armT: r.armT ?? null, limitPrice: r.entryRef ?? null, retest: r.retest ?? null, entryOrderId: unfilled.orderId, switches: r.switches ?? null }); } catch (e2) { /* journal only */ } }
     this.reset();
     this.lastUnfilledCancel = unfilled;
     return 'cancelled';
@@ -1073,7 +1073,7 @@ class LiveStateMachine {
     if (this.desynced || this.phase !== 'PENDING_ENTRY' || !this.entryOrderId || !this._rc21()) return 'noop';
     const r = this.rc4; r.cancelWhy = why;
     return this._cancelPendingVerified({ label: 'reclaim limit cancel', cancelReason: `reclaim ${r.setup} limit: ${why}`, logDone: `the resting reclaim ${r.setup} limit was cancelled (${why}; verified unfilled).`, code: 'RECLAIM_LIMIT_CANCELLED',
-      manageText: `The resting ${r.setup} ${this.dir === 1 ? 'buy' : 'sell'} limit at ${r.entryLevel ? r.entryLevel.price : '?'} was cancelled (${why}); verified unfilled.`, manageExtra: { reason: why }, noteTitle: null, noteText: null });
+      manageText: `The resting ${r.setup} ${this.dir === 1 ? 'buy' : 'sell'} limit at ${r.retest ? r.entryRef : r.entryLevel ? r.entryLevel.price : '?'} was cancelled (${why}); verified unfilled.`, manageExtra: { reason: why }, noteTitle: null, noteText: null });
   }
   _rc21() { return !!(this.rc4 && this.rc4.v21); }   // edge r2.1 trade record
   // edge r2.1 trail: every live stop of the trade moves to lvl (only tighter), each with the verified replace; the record, the audit's intended levels follow

@@ -1,5 +1,5 @@
 'use strict';
-// edge r2.2: rc21-machine.test.js + r2.2 cases (8: a resting limit yields to a market setup; 9: the trail in LEG3_OPEN).
+// edge r2.2: rc21-machine.test.js + r2.2 cases (8: a resting limit yields to a market setup; 9: the trail in LEG3_OPEN; 10: TP1 while down; 11: the retest limit).
 // edge r2.1: the real LiveStateMachine with r2.1 reclaim trades (resting L2 limit, 3 legs with TP1/TP2/TP3, the trail, the level-failed exit, restarts)
 // against a stateful stub broker. node rc21-machine.test.js <tree> <tmpdir>
 const path = require('path'), fs = require('fs');
@@ -131,5 +131,20 @@ const stops = () => B.orders.filter(o => o.stopPrice != null), lims = () => B.or
     const y = mk({}, x.stateFile); const r = await y.sm.restoreFromState(B.pos); await y.sm.tick(); await y.sm.tick();
     ok(r.ok && y.sm.phase === 'LEG23_OPEN' && net() === 2 && stops().length === 2 && stops().every(o => o.stopPrice === 19960) && lims().map(o => o.limitPrice).sort().join() === '20060,20100' && y.sm.rc4 && y.sm.rc4.setup === 'L2',
       `10 TP1 filled while down: resumed (${r.ok ? 'ok' : r.why}), then LEG23 with both leg stops at 19960 (no break-even), TP2 20060 and TP3 20100 (phase ${y.sm.phase}, stops ${stops().map(o => o.size + '@' + o.stopPrice)}, limits ${lims().map(o => o.limitPrice)})`); }
+  // 11 r2.2 full-stop fixes (Mac 12/17 "Both"): the retest limit (an L4 at the swept level + 3, an L1 at the 4H open + 3) in the real machine
+  const openRetest = async (x, r) => x.sm.openEntry({ dir: r.dir, entryType: 'LIMIT', entryPrice: r.entryRef, stopPrice: r.stop, target1: r.t1, target2: r.t2 ?? r.t1, source: 'reclaim4h', grade: r.setup, contracts: 3, leg1Size: 1, leg2Size: 1, signalContext: { reclaim4h: r, journalId: 'J23' } });
+  const rtL4 = () => rec({ setup: 'L4', kind: 'L4', entryLevel: { name: 'PDL', price: 19997 }, entryRef: 20000, stop: 19980, curStop: 19980, retest: { from: 20012, levelPrice: 19997, offset: 3, expireAt: Date.now() + 3600000 } });
+  { resetB(); const x = mk(); await openRetest(x, rtL4()); const e = B.orders.find(o => o.entry);
+    ok(x.sm.phase === 'PENDING_ENTRY' && e && e.limitPrice === 20000 && e.size === 3, '11a L4 retest: a 3x buy LIMIT rests at 20000 (the swept level 19997 + 3), not a market order at the close 20012');
+    const r = await x.sm.cancelPendingRc4('expired'); const row = x.rows('reclaim4h_cancel')[0];
+    ok(r === 'cancelled' && x.sm.phase === 'FLAT' && !B.orders.length && row && row.reason === 'expired' && row.limitPrice === 20000 && row.retest && row.retest.levelPrice === 19997 && row.levelPrice === 19997, '11b no retest in 60 min: cancelled (verified) with a reclaim4h_cancel row "expired" carrying the limit price and the retest');
+    ok(x.journal.some(j => j.type === 'trade_manage' && /limit at 20000 was cancelled \(expired\)/.test(j.text || j.manageText || JSON.stringify(j))), '11c the cancel text names the limit price 20000, not the level'); }
+  { resetB(); const x = mk(); const r0 = rtL4(); await openRetest(x, r0); const y = mk({}, x.stateFile); await y.sm.recoverSavedPendingEntry();
+    ok(y.sm.phase === 'PENDING_ENTRY' && y.sm.rc4 && y.sm.rc4.retest && y.sm.rc4.retest.expireAt === r0.retest.expireAt && y.sm.rc4.entryRef === 20000, '11d restart while the retest limit rests: kept, with the same expiry time (the 60 min do not restart)');
+    fillEntry(B.orders.find(o => o.entry).id, 20000); await y.sm.tick();
+    ok(y.sm.phase === 'LEG1_OPEN' && stops().length === 1 && stops()[0].stopPrice === 19980 && lims()[0].limitPrice === 20030, '11e its fill at 20000: stop 19980 and TP1 20030 as at the close'); }
+  { resetB(); const x = mk(); const r1 = rec({ setup: 'L1', kind: 'L1', exitRule: 'open5', entryLevel: null, h4Open: 19997, entryRef: 20000, stop: 19970, curStop: 19970, retest: { from: 20020, levelPrice: 19997, offset: 3, expireAt: Date.now() + 3600000 } });
+    await openRetest(x, r1); const r = await x.sm.cancelPendingRc4('next-level'); const row = x.rows('reclaim4h_cancel')[0];
+    ok(r === 'cancelled' && row && row.reason === 'next-level' && row.levelPrice === null && row.limitPrice === 20000, '11f L1 retest (no entry level, the 4H open): the next-level cancel works, row level null, limit 20000'); }
   console.log(`\n${pass} passed, ${failN} failed`); process.exit(failN ? 1 : 0);
 })().catch(e => { console.log('CRASH', e && e.stack); process.exit(2); });
