@@ -17,7 +17,7 @@ ET = ZoneInfo("America/New_York"); PT = ZoneInfo("America/Los_Angeles")
 TOL, PAD, CAP, DOJI, LATE_MIN, T1_MIN, DEDUPE, LEG0, RTZ = 0.25, 1.0, 150.0, 0.10, 15, 1.0, 0.5, 2.0, 5.0
 M1, M5, M15, H1 = 60, 300, 900, 3600
 MKT_BUF = float(os.environ.get('SIM_MKT_BUF', '2.0'))   # marketableLimitBufferPoints (shipped 2.0)
-DIRSRC = os.environ.get('SIM_DIR', 'priceAction'); FAVOR = os.environ.get('SIM_FAVOR', 'off') == 'on'; LTF = os.environ.get('SIM_LTF', 'journal')
+DIRSRC = os.environ.get('SIM_DIR', 'priceAction'); FAVOR = os.environ.get('SIM_FAVOR', 'on') == 'on'; LTF = os.environ.get('SIM_LTF', 'journal')
 SWEEP = os.environ.get('SIM_SWEEP', 'trade'); IND = os.environ.get('SIM_IND', 'on'); YIELD = os.environ.get('SIM_YIELD', 'on') == 'on'; ASOF = os.environ.get('SIM_ASOF', 'tau')
 LEGPCT, BANDPCT, ETOL = 0.05, 0.05, 1.0
 

@@ -11,7 +11,7 @@ const M1 = 60000, M5 = 300000, M15 = 900000;
 const m1 = JSON.parse(fs.readFileSync(path.join(DATA, 'm1.json'), 'utf8')).map(b => ({ t: b.t * 1000, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })).sort((a, b) => a.t - b.t);
 const sig = JSON.parse(fs.readFileSync(SIG, 'utf8'));
 const E = process.env, cfg = { direction: 'p4h', engulfFlip: 'on', l1: 'on', l2: 'on', l4: 'on', l5: 'on', l1Stop: 'extreme', stopCapPts: 150, dojiPct: 0.10, levels: 'full', alignedTag: 'on',
-  directionSource: E.XC_DIR || 'priceAction', entryOnFavorClose: E.XC_FAVOR || 'off', ltfOpens: E.XC_LTF || 'journal', sweepSetups: E.XC_SWEEP || 'trade', indicatorLevels: E.XC_IND || 'on' };   // edge r2.2 switches (env)
+  directionSource: E.XC_DIR || 'priceAction', entryOnFavorClose: E.XC_FAVOR || 'on', ltfOpens: E.XC_LTF || 'journal', sweepSetups: E.XC_SWEEP || 'trade', indicatorLevels: E.XC_IND || 'on' };   // edge r2.2 switches (env)
 const byTc = new Map(); for (const s of sig) { const k = s.tc * 1000; if (!byTc.has(k)) byTc.set(k, []); byTc.get(k).push(s); }
 const near = (a, b) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) < 1e-6);
 const IGN = new Set(['counter', 'after-flip', 'doji']);

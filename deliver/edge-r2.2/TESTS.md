@@ -3,6 +3,15 @@
 All runs by the builder desk at nice 19, at most 2 heavy processes. Node 18.19.1 (the gate's version) for the suites, the executor check and the rig. Python 3 -I for data.
 Test files: tests/ (this folder). The parity files are in parity/. The rig (S/r22/rig) uses the reviewer's strict gateway fakegw21s.cjs (r2.1 review SHOULD 3: no auto-cancel on flat; cancelled orders stay in history as status 3, fillVolume 0).
 
+## 0. Re-run 12/17 on the entryOnFavorClose 'on' build (executor d8674f3d)
+Run by the thread that finished the build after MacArthur hit its usage limit. Node v22 (the gate's Node 18.19.1 was not available here), Python 3 -I. The 11 archive days (10/23 - 11/06) were rebuilt from the team line's 1m day files; the daily bars from the replay1104 d1 file plus sessions built from 1m (two variants, identical results).
+- Suites: reclaim22-unit 38 / 0, reclaim22-ltfopens 18 / 0, rc22-machine 34 / 0, reclaim21-unit 65 / 0, rc21-machine 29 / 0, reclaim4h-unit 66 / 0, rc4-machine 19 / 0. Total 269 / 0.
+- node --check on all 67 .js / .cjs files and bash -n on the scripts: OK. tree/SHA256SUMS verifies.
+- xcheck22 (bot scan vs sim22): favour ON (shipped) 3,036 closes, 761 / 761 signals, 0 only-in-one, 0 field differences. Favour off: 850 / 850, 0 / 0. (Counts differ from section 3 because the day data was rebuilt.)
+- compare22 on the rebuilt data: BASE (favour ON) 170 trades / 28 full stops / +$2,880; favour off 202 / 39 / +$1,944; p4h 234 / 71 / -$295; ltfOpens trade 178 / 29 / +$2,560; sweepSetups record 130 / 16 / +$4,576; indicatorLevels off 168 / 29 / +$1,260. Same direction as the builder's section 4.
+- Engine parity (parity/, unchanged engine): reproduced, 4H 4,973 / 4,973 and 1H 4,915 / 4,915 on all fields; the bot path 2,857 / 2,858 (4H) and 3,688 / 3,688 (1H).
+- NOT re-run: the rig (section 5) and the reviewer's gate (section 6). The rig is not in the repo.
+
 ## 1. Engine parity with the 4H Live Model v4.7c Pine on TradingView (parity/)
 Method: f_rcEng was extracted verbatim (rceng47c.pine; parent TF as an input, inputs as in the indicator). It was run on TradingView with CME_MINI:MNQ1!, 5m, full ETH, in 1000-bar pages with overlap (0 conflicts on merge). lib/candleEngine.js was fed the same OHLC. avgR and T are seeded from TradingView at the first parent boundary of the data (TV calculates on more history than it returns). The forming last bar is left out. Thirteen fields are compared per bar: tS, ph, dir, O, ext, nR, nF, avgR, T, rcl, cont, legE, band.
 
@@ -79,6 +88,7 @@ Found and fixed by this check (in both the bot and the simulator):
 | ref: r2.1 switches, as-of tau-1, limit blocks (r2.1 but T1 > 4 ticks) | 238 | 72 | -4094 | 71 / 11 / +965 | 2 / 0 / +132 | 19 / 6 / +117 | 9 / 2 / -792 | 134 / 53 / -4427 | 3 / 0 / -90 |
 
 Each row changes one switch from BASE. The last two rows are references.
+Note 12/17: BASE in this table is the 2080cb6 default (favour off). The shipped default is now the "entryOnFavorClose on" row; see section 0 for the re-run.
 
 ## 5. Rig smoke (S/r22/rig/runs/smoke22a-d): the reviewer's strict gateway, 11/05 evening at x30 / x10, with kill -9 restarts
 Setup: 1 core, a 961 MB memory cgroup, Node 18.19.1 with --max-old-space-size=493, the 103.6 MB journal, Mac's config-local overrides.

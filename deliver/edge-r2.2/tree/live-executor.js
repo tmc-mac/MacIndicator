@@ -1507,12 +1507,12 @@ const CONFIG = {
   //   levels 'full' | 'study' (the r2.0 study set only); late3 'off' | 'on'; max4h 0 (off) or the most entries per 4H; dojiPct 0.10.
   //   edge r2.2 (Mac 12/17): ltfOpens 'journal' (shipped: the 15m / 30m opens are journal reference only, never a target, entry, trail or late3 level) | 'trade' (r2.1).
   //   directionSource 'priceAction' (shipped, Mac 12/17: the indicator v4.7c engine's direction while it shows a reclaim, phases 3-5) | 'p4h' (r2.1: direction above);
-  //   entryOnFavorClose 'off' (shipped: L1 at the reclaim close) | 'on' (L1 at the EXPANSION close; L1b at the continuation either way; both points journaled as shadows);
+  //   entryOnFavorClose 'on' (shipped, Mac 12/17 "Yes, expansion close": L1 at the EXPANSION close) | 'off' (L1 at the reclaim close; L1b at the continuation either way; both points journaled as shadows);
   //   sweepSetups 'trade' (shipped, Mac 12/17 "full setup") | 'record' (L4 / S4 journaled, no order); controlRead 'on' (reclaim4h_control + reclaim4h_closetype rows) | 'off';
   //   indicatorLevels 'on' (shipped: + the indicator's IB High / Low, PWO, PMO, MH / ML as levels) | 'off' (r2.1's level set).
   reclaim4h: { mode: 'live', trendTemplate: 'on', engine: 'r21', direction: 'p4h', engulfFlip: 'on', l1: 'on', l2: 'on', l4: 'on', l5: 'on', l1Stop: 'extreme', stopCapPts: 150, fixedContracts: 3, maxRiskUsd: 900,
     trail: 'on', holdPast4h: 'on', limitExpiry: 'off', keepLimitOnRestart: 'on', shadow: 'on', alignedTag: 'on', levels: 'full', ltfOpens: 'journal', late3: 'off', max4h: 0, dojiPct: 0.10,
-    directionSource: 'priceAction', entryOnFavorClose: 'off', sweepSetups: 'trade', controlRead: 'on', indicatorLevels: 'on' },
+    directionSource: 'priceAction', entryOnFavorClose: 'on', sweepSetups: 'trade', controlRead: 'on', indicatorLevels: 'on' },
   // edge r2.0: the old level-touch setups (levels / MAC / reclaim re-entry / wave / reversal). 'off' (shipped) = none of them places an order (one LEGACY_SKIP
   //   row per 15 min and direction); 'live' = as edge r1.8.
   legacySetups: 'off',

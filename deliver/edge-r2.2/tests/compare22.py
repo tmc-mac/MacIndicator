@@ -5,16 +5,16 @@ full stop = every leg left at the original stop."""
 import json, os, subprocess, sys
 SIM, DATA, OUT = sys.argv[1:4]
 DAYS = ["2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"]
-BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="off", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on")
+BASE = dict(SIM_DIR="priceAction", SIM_FAVOR="on", SIM_LTF="journal", SIM_SWEEP="trade", SIM_YIELD="on", SIM_ASOF="tau", SIM_IND="on")
 CONFIGS = [
-    ("BASE r2.2 (priceAction, ltfOpens journal, favor off, sweeps trade)", {}),
+    ("BASE r2.2 (priceAction, ltfOpens journal, favor ON (Mac 12/17), sweeps trade)", {}),
     ("directionSource p4h", dict(SIM_DIR="p4h")),
-    ("entryOnFavorClose on", dict(SIM_FAVOR="on")),
+    ("entryOnFavorClose off (L1 at the reclaim close, the 2080cb6 default)", dict(SIM_FAVOR="off")),
     ("ltfOpens trade", dict(SIM_LTF="trade")),
     ("sweepSetups record (variant)", dict(SIM_SWEEP="record")),
     ("indicatorLevels off", dict(SIM_IND="off")),
-    ("r2.1 + review fixes (p4h, ltf trade, r2.1 levels, as-of tau, limit yields)", dict(SIM_DIR="p4h", SIM_LTF="trade", SIM_IND="off")),
-    ("r2.1 levels / as-of / limit (p4h, ltf trade, r2.1 levels, as-of tau-1, limit blocks; T1 > 4 ticks)", dict(SIM_DIR="p4h", SIM_LTF="trade", SIM_IND="off", SIM_ASOF="tp", SIM_YIELD="off")),
+    ("r2.1 + review fixes (p4h, ltf trade, r2.1 levels, as-of tau, limit yields)", dict(SIM_DIR="p4h", SIM_FAVOR="off", SIM_LTF="trade", SIM_IND="off")),
+    ("r2.1 levels / as-of / limit (p4h, ltf trade, r2.1 levels, as-of tau-1, limit blocks; T1 > 4 ticks)", dict(SIM_DIR="p4h", SIM_FAVOR="off", SIM_LTF="trade", SIM_IND="off", SIM_ASOF="tp", SIM_YIELD="off")),
 ]
 os.makedirs(OUT, exist_ok=True)
 def fam(s): return s.replace("S", "L", 1)[:2] if not s.endswith("b") else s.replace("S", "L", 1)

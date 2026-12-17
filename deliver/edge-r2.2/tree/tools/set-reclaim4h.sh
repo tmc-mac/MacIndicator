@@ -7,7 +7,7 @@
 #        engine r21|r20 (r20 = edge r2.0 exactly)   direction p4h|trend   engulfFlip / l1 / l2 / l4 / l5 / trail / holdPast4h / limitExpiry / keepLimitOnRestart /
 #        shadow / alignedTag / late3  on|off   l1Stop extreme|reclaimCandle   levels full|study   stopCapPts (1-500)   fixedContracts (0-5)   maxRiskUsd (> 0)
 #        max4h (0-20)   dojiPct (0 to below 1)   trendTemplate on|off (engine r20 only)
-#        edge r2.2: directionSource priceAction|p4h   entryOnFavorClose off|on   sweepSetups trade|record   ltfOpens journal|trade   controlRead on|off   indicatorLevels on|off
+#        edge r2.2: directionSource priceAction|p4h   entryOnFavorClose on|off   sweepSetups trade|record   ltfOpens journal|trade   controlRead on|off   indicatorLevels on|off
 #        fixedContracts 1 or 2 is refused (the T1 / T2 / T3 plan needs 3 or more; 0 = sized by maxRiskPerTradeUsd)
 #   bash set-reclaim4h.sh clear       -> removes the reclaim4h and legacySetups lines: the shipped defaults apply. Run it BEFORE rolling back to r1.8 or older
 #                                        (those builds REFUSE TO START with a reclaim4h or legacySetups line).
@@ -26,7 +26,7 @@ ENUM = dict({k: ['on', 'off'] for k in ONOFF}, engine=['r21', 'r20'], direction=
 NUM = dict(stopCapPts=(1, 500, False), fixedContracts=(0, 5, True), maxRiskUsd=(1, 100000, False), max4h=(0, 20, True), dojiPct=(0, 0.99, False))
 DEF = dict(mode='live', engine='r21', direction='p4h', engulfFlip='on', l1='on', l2='on', l4='on', l5='on', l1Stop='extreme', stopCapPts=150, fixedContracts=3, maxRiskUsd=900, trail='on', holdPast4h='on',
            limitExpiry='off', keepLimitOnRestart='on', shadow='on', alignedTag='on', levels='full', late3='off', max4h=0, dojiPct=0.10, trendTemplate='on',
-           directionSource='priceAction', entryOnFavorClose='off', sweepSetups='trade', ltfOpens='journal', controlRead='on', indicatorLevels='on')
+           directionSource='priceAction', entryOnFavorClose='on', sweepSetups='trade', ltfOpens='journal', controlRead='on', indicatorLevels='on')
 try: d = json.load(open(path)) if os.path.exists(path) else {}
 except Exception: print('BAD'); sys.exit(0)
 if not isinstance(d, dict): print('BAD'); sys.exit(0)

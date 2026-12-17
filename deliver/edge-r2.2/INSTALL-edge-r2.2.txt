@@ -1,4 +1,9 @@
-MAC - INSTALL "EDGE r2.2" (executor 9d60bdf3)   the bot reads price like your 4H Live Model v4.7c
+MAC - INSTALL "EDGE r2.2" (executor d8674f3d)   the bot reads price like your 4H Live Model v4.7c
+#######################################################################################################
+#  NOT READY - DO NOT RUN ANY STEP BELOW. This sheet is the draft for the build on this branch.        #
+#  It has NOT passed the reviewer's ship gate (Mac-box run, 3-kill restart soak, 11/05 trade witness,  #
+#  G4 install path on THIS zip). MacArthur reissues it when the gate passes. See NOT-READY.md.          #
+#######################################################################################################
 =======================================================================================================
 Works on the build you have now: edge r1.6 (26089560, the one on your server today), edge r1.7 (9d5bae71) or edge r1.8
 (9d5bae71 + the r1.8 phone server). Anything else it finds = STOP before it asks YES, nothing changed.
@@ -9,7 +14,8 @@ What it is, plainly:
   - Direction = price action, like the 4H Live Model v4.7c (your 12/17 ruling): the indicator's own 4H engine runs inside the bot
     on the 5m candles. Long or short only while it shows a reclaim (RECLAIM / EXPANSION / RETEST); no trade while it shows OPEN,
     EXTREME or NO TRADE. The old previous-4H-colour read is still written to the journal next to it (switch below).
-  - L1: the 5m close that reclaims the 4H open after a real extreme (a price-action flip counts) -> market. L1b: the retest of
+  - L1: the 5m close where the 4H shows EXPANSION after reclaiming its open (your 12/17 "Yes, expansion close"; a price-action
+    flip counts) -> market. The reclaim-close entry is written to the journal next to it. L1b: the retest of
     the open holds and continues. Stop: beyond the 4H extreme, at most 150 pts. Out early on a 5m close back through the 4H open.
   - L2/L3: a 15m close beyond a level -> a 3-lot LIMIT rests AT that level. L4: a wick through a level and the 15m close back ->
     market (all setups trade, your 12/17 "full setup"). L2-L4 get out early on a 15m close back through their level.
@@ -26,15 +32,16 @@ What it is, plainly:
   The installer changes only the bot's files. It does not touch the service files, your memory settings or config-local.json.
   It restarts the phone server only if you come from r1.7 or r1.6 (it says so before YES); from r1.8 it does not.
 
-What was checked before you got it (builder; the reviewer's gate comes on top):
+What was checked so far (builder tests, re-run on THIS build 12/17; the reviewer's gate is still missing, see the banner):
   - The bot's 4H and 1H engine = your indicator's, bar for bar: 100% on about 4,900 5m bars each against TradingView (11/22-12/17),
     also when the bot builds its 5m candles from 1m bars as it does live.
-  - The bot's setups = an independent simulator's at every 5m / 15m close of the 11 saved days, for every switch (0 differences).
-  - Offline estimate on those 11 days (3 lots, gross, not a result): 196 trades, 35 full stops, +$1,202. r2.1's settings on the
-    same days: 238 trades, 72 full stops, -$4,094.
-  - Rig runs on the strict fake broker (Node 18, 961 MB, your 100 MB journal, your settings): the bot's trades on the evening of
-    11/05 match the simulator's (entry, stop, T1-T3, exits); kill -9 restarts mid-trade resume the trade; peak memory about 310 MB.
-  - Unit and order-machine tests all pass; the old r1.x suites give the same results as before.
+  - The bot's setups = an independent simulator's at every 5m / 15m close of the 11 saved days (10/23-11/06), with the expansion
+    close on and off: 3,036 closes, 0 differences.
+  - Offline estimate on those 11 days (3 lots, gross, not a result): expansion close 170 trades, 28 full stops, +$2,880;
+    reclaim close 202 trades, 39 full stops, +$1,944 (rebuilt day data; the builder's own data gave 166 / 27 / +$2,214 vs 196 / 35 / +$1,202).
+  - Unit and order-machine tests: 269 pass, 0 fail.
+  - The builder's rig runs (strict fake broker, Node 18, 961 MB) were on the earlier build with the reclaim-close entry. They were
+    NOT repeated on this build: the rig is not in the repo.
 
 INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put MacBot-edge-r2.2.zip in Downloads, open PowerShell:
 
@@ -45,7 +52,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 1) Check the file:
   cd $env:USERPROFILE\Downloads
   Get-FileHash .\MacBot-edge-r2.2.zip
-     (must start with FBC6F575)
+     (must start with 639B6ED6)
 
 2) Copy it up and unpack:
   scp .\MacBot-edge-r2.2.zip root@<server>:/root/
@@ -53,7 +60,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 
 3) Install (type YES when asked):
   ssh -t root@<server> "cd /root/edge22/MacBot-edge-r2.2 && MACBOT_DIR=<bot dir> bash install-edge.sh tree"
-     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor 9d60bdf3" and "DONE".
+     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor d8674f3d" and "DONE".
      KEEP THE ROLLBACK LINE IT PRINTS. It also prints which build it replaced ("baseline replaced: edge r1.6", r1.7 or r1.8).
      If it says STOP before YES, nothing was changed: send me the lines. Running it a second time always STOPs ("already on edge r2.2").
      If a step fails halfway it undoes itself and prints UNDO then DONE on the old build: send me the lines.
@@ -62,8 +69,8 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 
 4) Check (wait 2 min):
   ssh root@<server> "journalctl -u mac-bot-live --since '-5 min' --no-pager | grep -E 'session stamp|\[reclaim4h\]|Entering live loop|FATAL' | tail -8"
-     You want: "executor 9d60bdf3", the line "[reclaim4h] reclaim21-r2.2 (engine r21): 4H reclaim setups LIVE; legacySetups off;
-     direction source price action (indicator v4.7c engine, P4H read journaled); L1 entry on the reclaim close; L4/S4 sweeps traded ...",
+     You want: "executor d8674f3d", the line "[reclaim4h] reclaim21-r2.2 (engine r21): 4H reclaim setups LIVE; legacySetups off;
+     direction source price action (indicator v4.7c engine, P4H read journaled); L1 entry on the EXPANSION close; L4/S4 sweeps traded ...",
      "Entering live loop", no FATAL. Watch the first session live as always. The control rows (one per 5m close):
   ssh root@<server> "grep -c reclaim4h_control <bot dir>/trade-journal-MNQ.jsonl"
 
@@ -72,7 +79,7 @@ SWITCHES (flat only, except show; each change restarts the bot once, checks its 
   ... set-reclaim4h.sh record      the bot WRITES every reclaim signal but places NO order        ... live (the default)   ... off (nothing at all)
   ... set-reclaim4h.sh legacy-on   the OLD setups trade again (as r1.8)      ... legacy-off  they place no order (the default)
   ... set-reclaim4h.sh set directionSource p4h      the r2.1 direction (previous 4H colour + engulf flip, L5 back)   ... priceAction (the default)
-  ... set-reclaim4h.sh set entryOnFavorClose on     L1 enters on the EXPANSION close instead of the reclaim close    ... off (the default)
+  ... set-reclaim4h.sh set entryOnFavorClose off    L1 enters on the reclaim close instead of the EXPANSION close    ... on (the default)
   ... set-reclaim4h.sh set sweepSetups record       L4/S4 are written only, no order                                  ... trade (the default)
   ... set-reclaim4h.sh set ltfOpens trade           the 15m / 30m opens trade again as levels                         ... journal (the default)
   ... set-reclaim4h.sh set controlRead off          no control / close-type rows                                      ... on (the default)
