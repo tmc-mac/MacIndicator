@@ -67,3 +67,9 @@ Source: Mac's answers on 12/11, plus the TGP field guides "The Life of a Candle"
   - an entry window or the 15-min filter starts;
   - another position opens.
 - Shadow row: journal what the confirmed-retest entry (option 2) would have done on the same setup, so the two can be compared after 20 trades.
+
+## Direction (Mac 12/17, replaces the P4H-color rule)
+"Yes take its direction from price action like the indicator." From r2.2 the bot's side comes from the 4H Live Model v4.7c
+price-action engine: the first qualifying push away from the 4H open is the extreme, and the 5m close back through the open sets
+the side (it can flip on every qualifying reclaim). `directionSource` default "priceAction"; "p4h" stays as a setting, and the
+P4H read is journaled as a shadow row.
