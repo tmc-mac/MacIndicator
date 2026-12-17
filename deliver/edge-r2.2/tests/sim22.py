@@ -30,6 +30,20 @@ MAXSTOP = float(os.environ.get('SIM_MAXSTOP', '0')); DAYSTOP = float(os.environ.
 # SIM_BE on: when T1 fills the other contracts' stop moves to the entry fill (the bot has no break-even at T1, Mac 12/11; the 15m trail can still move it further)
 # SIM_LATE3 n: skip a setup when n or more distinct levels lie strictly between the 4H open and the entry in the trade direction (the indicator's "levels in / late (3+)", counted from the 4H open)
 FAIL5 = os.environ.get('SIM_FAIL5', 'off') == 'on'; BE = os.environ.get('SIM_BE', 'off') == 'on'; LATE3 = int(os.environ.get('SIM_LATE3', '0'))
+# research (12/17, Mac "Continue doing research to fix our issue"; offline only, all off = the bot):
+# SIM_SSTOP level|swing5|swing15: a tighter stop instead of beyond the extreme (only when tighter): level = the reclaimed level (4H open for L1 / L1b, the setup level for L2-L4);
+#   swing5 / swing15 = the nearest 5m / 15m pivot between the entry and the extreme. SIM_SBUF points beyond it (default 3). SIM_SMIN: keep the old stop when the new one is closer than this to the entry (default 8)
+# SIM_TX "N:X": exit at market when the trade is not X points in favour within N minutes of the fill (before T1)
+# SIM_RETEST on: L1 / L1b / L4 rest a limit at the reclaimed level (+SIM_RTOFF points, default 1) instead of entering at the close; targets and stop as built; cancel at T1, after SIM_RTMAX minutes (default 60), on a flip or window
+# SIM_MAXSTOP (above) is checked on the stop actually used
+SWIDE = float(os.environ.get('SIM_SWIDE', '0'))   # SIM_SWIDE x: use SIM_SSTOP only on stops wider than x points
+SSTOP = os.environ.get('SIM_SSTOP', 'off'); SBUF = float(os.environ.get('SIM_SBUF', '3')); SMIN = float(os.environ.get('SIM_SMIN', '8'))
+TX = os.environ.get('SIM_TX', ''); TXN, TXX = (int(TX.split(':')[0]), float(TX.split(':')[1])) if TX else (0, 0.0)
+# SIM_MINSTOP x: widen a stop closer than x points to x points from the entry. SIM_NOSWEEP sessions: skip L4 / S4 whose signal closes in those sessions (comma list of asia, london, ny; NY = 05:30-13:00 PT, London = 00:00-05:30, Asia = 15:00-24:00)
+# SIM_H1 with|notagainst: skip a setup unless the 1H engine (same engine on 1H windows) shows the trade direction in reclaim/expansion/retest (with), or skip only when it shows the other direction (notagainst)
+MINSTOP = float(os.environ.get('SIM_MINSTOP', '0')); NOSWEEP = [x for x in os.environ.get('SIM_NOSWEEP', '').split(',') if x]; H1F = os.environ.get('SIM_H1', 'off')
+def sess_of(t): m = pt_min(t); return "asia" if m >= 900 else "london" if m < 330 else "ny"
+RETEST = os.environ.get('SIM_RETEST', 'off') == 'on'; RTOFF = float(os.environ.get('SIM_RTOFF', '1')); RTMAX = int(os.environ.get('SIM_RTMAX', '60'))
 def levels_in(G, d, entry):
     o = [g[0] for g in G if '4H Open' in g[1].split('/')]
     if not o: return 0
@@ -309,6 +323,20 @@ PA = {}   # 5m close time -> the engine after that bar (continuous over all the 
 _e47 = Eng47()
 for _b in B5:
     _s4, _e4 = h4_window(_b["t"]); _r = _e47.step(_b, _s4); _r["h4"] = (_s4, _e4); PA[_b["t"] + M5] = _r
+def h1_window(t): return (t // 3600 * 3600, t // 3600 * 3600 + 3600)
+PA1 = {}; _e1 = Eng47()
+for _b in B5:
+    _s1, _x1 = h1_window(_b["t"]); _r = _e1.step(_b, _s1); PA1[_b["t"] + M5] = dict(dir=_r["dir"], ph=_r["ph"], O=_r["O"])
+def pivot(B, I, sec, tc, d, entry, ext, look):
+    k = I.get(tc - sec)
+    if k is None: return None
+    best = None
+    for j in range(max(1, k - look), k):
+        x, a, z = B[j], B[j - 1], B[j + 1]
+        v = x["l"] if d == 1 else x["h"]
+        piv = (v < a["l"] and v <= z["l"]) if d == 1 else (v > a["h"] and v >= z["h"])
+        if piv and (entry - v) * d > 0 and (v - ext) * d > 0 and (best is None or (v - best) * d > 0): best = v
+    return best
 def pa_points(r):
     out = []
     if r["reclaimed"]: out.append("reclaim")
@@ -381,7 +409,9 @@ def cands_at(tc, c, is15):
         k = "L1b" if "continuation" in pts else ("L1" if (("expansion" in pts) if FAVOR else ("reclaim" in pts)) else None)
         if k:
             d = r["dir"]; G = dedupe(levels_as_of(tc - M5))
-            dc = decide(k if d == 1 else k.replace("L", "S"), d, r["close"], r["ext"], None, G, we, tc); dc["h4open"] = r["O"]; cands.append(dc)
+            dc = decide(k if d == 1 else k.replace("L", "S"), d, r["close"], r["ext"], None, G, we, tc, h4o=r["O"]); dc["h4open"] = r["O"]
+            if RETEST: dc = retest(dc, r["O"])
+            cands.append(dc)
     s1 = L1sig.get(tc) if DIRSRC != "priceAction" else None
     if s1 and c["d0"] != 0 and s1["h4"][0] == ws:
         d = s1["dir"]; G = dedupe(levels_as_of(tc - M5))
@@ -394,6 +424,7 @@ def cands_at(tc, c, is15):
         if sw:
             g = sorted(sw, key=lambda g: -(g[0]) * d)[0]
             cands.append(decide("L4" if d == 1 else "S4", d, b15["c"], b15["l"] if d == 1 else b15["h"], g[0], G, we, tc)); cands[-1]["level_name"] = g[1]
+            if RETEST: cands[-1] = retest(cands[-1], g[0])
             if SWEEP == "record": cands[-1]["skip"].append("sweep-record")
         ac = [g for g in GA if ((p15["c"] <= g[0] + TOL and b15["c"] > g[0] + TOL) if d == 1 else (p15["c"] >= g[0] - TOL and b15["c"] < g[0] - TOL))]
         if ac:
@@ -410,9 +441,20 @@ DAY_USD = [0.0]
 pos = None; pend = None; queued = None
 def ev(**k): events.append(k)
 
-def decide(setup, d, entry, raw_stop, level, G, we, t_close):
+def decide(setup, d, entry, raw_stop, level, G, we, t_close, h4o=None):
     stop_raw = raw_stop - PAD if d == 1 else raw_stop + PAD
     stop = cap_stop(d, entry, stop_raw)
+    ext = raw_stop; rlev = h4o if setup[1:] in ("1", "1b") else level
+    p5 = pivot(B5, I5, M5, t_close, d, entry, ext, 12); p15 = pivot(B15, I15, M15, t_close - (t_close % M15), d, entry, ext, 8)
+    h1 = PA1.get(t_close, {}); h4 = PA.get(t_close, {})
+    feat = dict(ext=ext, rlev=rlev, p5=p5, p15=p15, lvin=levels_in(G, d, entry), h1dir=h1.get("dir"), h1ph=h1.get("ph"), h1side=(1 if entry > (h1.get("O") or entry) + TOL else -1 if entry < (h1.get("O") or entry) - TOL else 0),
+                h4ph=h4.get("ph"), nR=h4.get("nR"), nF=h4.get("nF"), into=(t_close - (we - 14400)) // 60, raw_dist=round(abs(entry - stop_raw), 2))
+    if SSTOP != 'off' and abs(entry - stop) > SWIDE:
+        v = rlev if SSTOP == 'level' else p5 if SSTOP == 'swing5' else p15
+        if v is not None:
+            s2 = v - SBUF if d == 1 else v + SBUF
+            if (s2 - stop) * d > 0 and (entry - s2) * d >= SMIN: stop_raw = s2; stop = cap_stop(d, entry, s2)
+    if MINSTOP > 0 and abs(entry - stop) < MINSTOP: stop_raw = entry - d * MINSTOP; stop = stop_raw
     t = targets(G, d, entry); skip = []
     if (we - t_close) / 60 <= LATE_MIN + 1e-9: skip.append("late4h")
     if t[0] is None: skip.append("noT1")
@@ -424,7 +466,18 @@ def decide(setup, d, entry, raw_stop, level, G, we, t_close):
     if q <= 0: skip.append("size-0")
     if DAYSTOP > 0 and DAY_USD[0] <= -DAYSTOP + 1e-9: skip.append("daily-stop")
     if LATE3 > 0 and levels_in(G, d, entry) >= LATE3: skip.append("late3")
-    return dict(qty=q, setup=setup, dir=d, entry=entry, stop=stop, stop_raw=stop_raw, t=t, level=level, skip=skip, trail=[g[0] for g in G if (g[0] - entry) * d > 0])
+    if NOSWEEP and setup[1:] == "4" and sess_of(t_close - 1) in NOSWEEP: skip.append("no-sweep-session")
+    h1on = 3 <= (h1.get("ph") or 0) <= 5
+    if H1F == "with" and not (h1on and h1.get("dir") == d): skip.append("h1-not-with")
+    if H1F == "notagainst" and h1on and h1.get("dir") == -d: skip.append("h1-against")
+    return dict(qty=q, setup=setup, dir=d, entry=entry, stop=stop, stop_raw=stop_raw, t=t, level=level, skip=skip, trail=[g[0] for g in G if (g[0] - entry) * d > 0], feat=feat)
+
+def retest(dc, lvl):   # SIM_RETEST: rest a limit at the reclaimed level instead of entering at the close (targets as built)
+    d = dc["dir"]; e = lvl + d * RTOFF
+    if (dc["entry"] - e) * d <= 0 or (e - dc["stop"]) * d <= 0: return dc
+    dist = abs(e - dc["stop"]); sk = [x for x in dc["skip"] if x != "stop-wide"]
+    if MAXSTOP > 0 and dist > MAXSTOP + 1e-9: sk.append("stop-wide")
+    return dict(dc, entry=e, limit=True, retest=True, skip=sk, feat=dict(dc["feat"], retest_from=dc["entry"]))
 
 def open_pos(dc, fill, t_fill, live_from, kind_entry):
     t = dc["t"]
@@ -433,7 +486,7 @@ def open_pos(dc, fill, t_fill, live_from, kind_entry):
         L["q"] = q
         if q == 0: L["out"] = dict(px=fill, t=t_fill, why="unused")
     return dict(setup=dc["setup"], dir=dc["dir"], entry=fill, t_fill=t_fill, stop=dc["stop"], stop0=dc["stop"], live_from=live_from, legs=legs, tp1_at=None,
-                trail=dc["trail"], level=dc["level"], h4open=dc.get("h4open"), exits=[], tgt_names=[x[1] if x else None for x in t], tgt=[x[0] if x else None for x in t])
+                trail=dc["trail"], level=dc["level"], h4open=dc.get("h4open"), exits=[], feat=dc.get("feat", {}), mfe=0.0, mae=0.0, t_mfe=None, tgt_names=[x[1] if x else None for x in t], tgt=[x[0] if x else None for x in t])
 
 def close_legs(p, px, t, why):
     for i, L in enumerate(p["legs"]):
@@ -484,6 +537,10 @@ while t < T1E + 2 * H1:
                 ev(t=hm(t + M1), what="cancel", setup=pend["setup"], level=pend["level"], why="next-level"); pend = None
         if pos and t >= pos["live_from"] and any("out" not in L for L in pos["legs"]):
             d = pos["dir"]
+            fav = (b["h"] - pos["entry"]) * d if d == 1 else (pos["entry"] - b["l"])
+            adv = (pos["entry"] - b["l"]) if d == 1 else (b["h"] - pos["entry"])
+            if fav > pos["mfe"]: pos["mfe"] = fav; pos["t_mfe"] = t
+            pos["mae"] = max(pos["mae"], adv)
             if (b["l"] <= pos["stop"] if d == 1 else b["h"] >= pos["stop"]):
                 close_legs(pos, pos["stop"], t + M1, "stop" if pos["stop"] == pos["stop0"] else "trail-stop")
             else:
@@ -498,10 +555,12 @@ while t < T1E + 2 * H1:
                             L["out"] = dict(px=L["tp"], t=t + M1, why="T%d" % (i + 1)); pos["exits"].append(dict(leg=i + 1, px=L["tp"], t=hm(t + M1), why="T%d" % (i + 1)))
         if pos and all("out" in L for L in pos["legs"]):
             pts = sum((L["out"]["px"] - pos["entry"]) * pos["dir"] * L["q"] for L in pos["legs"]); DAY_USD[0] += pts * 2
-            trades.append(dict(qty=sum(L["q"] for L in pos["legs"]), dist=round(abs(pos["entry"] - pos["stop0"]), 2), full=all(L["out"]["why"] in ("stop", "unused") for L in pos["legs"]), setup=pos["setup"], dir=pos["dir"], fill_t=hm(pos["t_fill"]), entry=pos["entry"], stop=pos["stop0"], T=pos["tgt"], names=pos["tgt_names"], exits=pos["exits"], pts=round(pts, 2), usd=round(pts * 2, 2)))
+            trades.append(dict(qty=sum(L["q"] for L in pos["legs"]), dist=round(abs(pos["entry"] - pos["stop0"]), 2), full=all(L["out"]["why"] in ("stop", "unused") for L in pos["legs"]), setup=pos["setup"], dir=pos["dir"], fill_t=hm(pos["t_fill"]), entry=pos["entry"], stop=pos["stop0"], feat=pos["feat"], mfe=round(pos["mfe"], 2), mae=round(pos["mae"], 2), mins=(max(L["out"]["t"] for L in pos["legs"]) - pos["t_fill"]) // 60, mfe_min=None if pos["t_mfe"] is None else (pos["t_mfe"] - pos["t_fill"]) // 60, T=pos["tgt"], names=pos["tgt_names"], exits=pos["exits"], pts=round(pts, 2), usd=round(pts * 2, 2)))
             ev(t=hm(t + M1), what="flat", setup=pos["setup"], pts=round(pts, 2)); pos = None
     # c) the minute closes
     tc = t + M1
+    if TXN and pos and queued is None and pos["tp1_at"] is None and tc - pos["t_fill"] >= TXN * 60 and pos["mfe"] < TXX and any("out" not in L for L in pos["legs"]):
+        queued = dict(kind="exit", why="time-exit")
     if tc % M5 == 0 and b:
         k5 = B5[I5[tc - M5]]
         is15 = tc % M15 == 0
@@ -535,8 +594,8 @@ while t < T1E + 2 * H1:
                     ev(t=hm(tc), what="skip", setup=dc["setup"], dir=dc["dir"], entry=dc["entry"], why=",".join(dc["skip"])); continue
                 if dc.get("limit"):
                     n = sum(1 for e in events if e.get("what") == "arm" and e.get("h4") == ws)
-                    dc["setup"] = (("L2" if n == 0 else "L3") if dc["dir"] == 1 else ("S2" if n == 0 else "S3"))
-                    pend = dict(setup=dc["setup"], dir=dc["dir"], entry=dc["entry"], level=dc["level"], t1=dc["t"][0][0], we=we, live_from=tc, dc=dc)
+                    if not dc.get("retest"): dc["setup"] = (("L2" if n == 0 else "L3") if dc["dir"] == 1 else ("S2" if n == 0 else "S3"))
+                    pend = dict(setup=dc["setup"], dir=dc["dir"], entry=dc["entry"], level=dc["level"], t1=dc["t"][0][0], we=min(we, tc + RTMAX * 60 + LATE_MIN * 60) if dc.get("retest") else we, live_from=tc, dc=dc)
                     ev(t=hm(tc), what="arm", setup=dc["setup"], dir=dc["dir"], level=dc["level"], name=dc.get("level_name"), stop=dc["stop"], T=[x[0] if x else None for x in dc["t"]], h4=ws, aligned=dc["aligned"])
                 else:
                     if pend is not None:   # r2.2 (r2.1 review SHOULD 1): the market setup cancels the resting limit
