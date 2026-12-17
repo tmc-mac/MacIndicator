@@ -25,6 +25,18 @@ LEGPCT, BANDPCT, ETOL = 0.05, 0.05, 1.0
 # legs: 3+ contracts split over T1 / T2 / T3 as evenly as possible (the extra contracts go to T1 first); 2 contracts = T1 + T2; 1 contract = T1 only
 SIZE = os.environ.get('SIM_SIZE', 'fixed3'); RISK = float(os.environ.get('SIM_RISK', '0')); MAXQTY = int(os.environ.get('SIM_MAXQTY', '15'))
 MAXSTOP = float(os.environ.get('SIM_MAXSTOP', '0')); DAYSTOP = float(os.environ.get('SIM_DAYSTOP', '0'))
+# stop study (12/17, Mac "Test the stop fixes"; offline only, the bot is unchanged; all off = the bot):
+# SIM_FAIL5 on: L2 / L3 / L4 also exit on a 5m close back through their level (the bot waits for the 15m close); L1 / L1b already exit on a 5m close back through the 4H open
+# SIM_BE on: when T1 fills the other contracts' stop moves to the entry fill (the bot has no break-even at T1, Mac 12/11; the 15m trail can still move it further)
+# SIM_LATE3 n: skip a setup when n or more distinct levels lie strictly between the 4H open and the entry in the trade direction (the indicator's "levels in / late (3+)", counted from the 4H open)
+FAIL5 = os.environ.get('SIM_FAIL5', 'off') == 'on'; BE = os.environ.get('SIM_BE', 'off') == 'on'; LATE3 = int(os.environ.get('SIM_LATE3', '0'))
+def levels_in(G, d, entry):
+    o = [g[0] for g in G if '4H Open' in g[1].split('/')]
+    if not o: return 0
+    O = o[0]
+    if (entry - O) * d <= 0: return 0
+    lo, hi = min(O, entry), max(O, entry)
+    return sum(1 for g in G if lo + 0.25 < g[0] < hi - 0.25)
 def qty_for(dist):
     if SIZE == 'fixed3': return 3
     return min(MAXQTY, int(RISK // (dist * 2.0 + 1e-9)))
@@ -411,6 +423,7 @@ def decide(setup, d, entry, raw_stop, level, G, we, t_close):
     q = qty_for(dist)
     if q <= 0: skip.append("size-0")
     if DAYSTOP > 0 and DAY_USD[0] <= -DAYSTOP + 1e-9: skip.append("daily-stop")
+    if LATE3 > 0 and levels_in(G, d, entry) >= LATE3: skip.append("late3")
     return dict(qty=q, setup=setup, dir=d, entry=entry, stop=stop, stop_raw=stop_raw, t=t, level=level, skip=skip, trail=[g[0] for g in G if (g[0] - entry) * d > 0])
 
 def open_pos(dc, fill, t_fill, live_from, kind_entry):
@@ -477,6 +490,7 @@ while t < T1E + 2 * H1:
                 L0 = pos["legs"][0]
                 if "out" not in L0 and L0["tp"] is not None and (b["h"] >= L0["tp"] if d == 1 else b["l"] <= L0["tp"]):
                     L0["out"] = dict(px=L0["tp"], t=t + M1, why="T1"); pos["exits"].append(dict(leg=1, px=L0["tp"], t=hm(t + M1), why="T1")); pos["tp1_at"] = t
+                    if BE and (pos["entry"] - pos["stop"]) * d > 0: ev(t=hm(t + M1), what="breakeven", setup=pos["setup"], old=pos["stop"], new=pos["entry"]); pos["stop"] = pos["entry"]
                 elif pos["tp1_at"] is not None and t > pos["tp1_at"]:
                     for i in (1, 2):
                         L = pos["legs"][i]
@@ -497,6 +511,7 @@ while t < T1E + 2 * H1:
             d = pos["dir"]
             if pos["setup"] in ("L1", "L1b", "S1", "S1b"):
                 if (k5["c"] < pos["h4open"] - TOL if d == 1 else k5["c"] > pos["h4open"] + TOL): queued = dict(kind="exit", why="reclaim-failed")
+            if FAIL5 and queued is None and pos["setup"] not in ("L1", "L1b", "S1", "S1b") and (k5["c"] < pos["level"] - TOL if d == 1 else k5["c"] > pos["level"] + TOL): queued = dict(kind="exit", why="level-failed-5m")
             if is15 and queued is None:
                 b15 = B15[I15[tc - M15]]
                 if pos["setup"] not in ("L1", "L1b", "S1", "S1b") and (b15["c"] < pos["level"] - TOL if d == 1 else b15["c"] > pos["level"] + TOL): queued = dict(kind="exit", why="level-failed")
