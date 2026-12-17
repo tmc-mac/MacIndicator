@@ -43,6 +43,9 @@ TX = os.environ.get('SIM_TX', ''); TXN, TXX = (int(TX.split(':')[0]), float(TX.s
 # SIM_H1 with|notagainst: skip a setup unless the 1H engine (same engine on 1H windows) shows the trade direction in reclaim/expansion/retest (with), or skip only when it shows the other direction (notagainst)
 MINSTOP = float(os.environ.get('SIM_MINSTOP', '0')); NOSWEEP = [x for x in os.environ.get('SIM_NOSWEEP', 'ny').split(',') if x and x != 'off']; H1F = os.environ.get('SIM_H1', 'off')
 def sess_of(t): m = pt_min(t); return "asia" if m >= 900 else "london" if m < 330 else "ny"
+# SIM_ENG v47c (default, the bot's mirror) | v409: the engine on Mac's chart 12/17 (4H Live Model v4.0.9): extreme leg = rcMinLeg only (no % of average range),
+#   no first-close wick extreme, no full-leg flips, expansion only on a close past the reclaim candle (no doji band). Offline study only.
+ENG = os.environ.get('SIM_ENG', 'v47c'); V409 = ENG == 'v409'
 RETEST = os.environ.get('SIM_RETEST', 'on') == 'on'; RTOFF = float(os.environ.get('SIM_RTOFF', '3')); RTMAX = int(os.environ.get('SIM_RTMAX', '60'))
 def levels_in(G, d, entry):
     o = [g[0] for g in G if '4H Open' in g[1].split('/')]
@@ -282,11 +285,11 @@ class Eng47:
         elif s.O is not None:
             s.H = max(s.H, high); s.L = min(s.L, low)
         s.lastC = close
-        legE = max(LEG0, LEGPCT * s.avgR) if s.avgR is not None else LEG0
+        legE = LEG0 if V409 else (max(LEG0, LEGPCT * s.avgR) if s.avgR is not None else LEG0)
         band = BANDPCT * s.avgR if s.avgR is not None else TOL
         O, H, L = s.O, s.H, s.L
         extPrev = s.ext; cs = 1 if close > O + TOL else -1 if close < O - TOL else 0
-        if s.ph == 1 and cs != 0 and ((H - O) if cs == -1 else (O - L)) >= legE and ((H - O >= O - L) if cs == -1 else (O - L >= H - O)):
+        if not V409 and s.ph == 1 and cs != 0 and ((H - O) if cs == -1 else (O - L)) >= legE and ((H - O >= O - L) if cs == -1 else (O - L >= H - O)):
             s.dir = cs; s.ph = 3; s.nR += 1; s.rcl = low if cs == -1 else high; s.away = False; s.cont = 0
         elif s.ph == 1 and cs != 0:
             s.dir = -cs; s.ph = 2
@@ -298,13 +301,13 @@ class Eng47:
                     if abs(O - s.ext) >= legE: s.ph = 3; s.nR += 1; s.rcl = high if d == 1 else low; s.cont = 0; s.away = False
                     else: s.dir = -d; s.ext = L if s.dir == 1 else H
             elif 3 <= s.ph <= 5:
-                if cs == -d and ((H - O) if d == 1 else (O - L)) >= legE:
+                if not V409 and cs == -d and ((H - O) if d == 1 else (O - L)) >= legE:
                     s.nF += 1; s.dir = -d; s.ext = L if s.dir == 1 else H; s.ph = 3; s.nR += 1; s.rcl = high if s.dir == 1 else low; s.away = False; s.cont = 0
                 elif cs == -d: s.ph = 6; s.cont = 0
                 else:
                     touch = s.away and (low <= O + RTZ if d == 1 else high >= O - RTZ)
                     if s.ph == 3:
-                        if (close > s.rcl if d == 1 else close < s.rcl) or ((close - O) if d == 1 else (O - close)) >= band: s.ph = 4
+                        if (close > s.rcl if d == 1 else close < s.rcl) or (not V409 and ((close - O) if d == 1 else (O - close)) >= band): s.ph = 4
                         elif touch: s.ph = 5; s.away = False; s.rtX = high if d == 1 else low
                     elif s.ph == 4:
                         if touch: s.ph = 5; s.away = False; s.rtX = high if d == 1 else low
@@ -312,7 +315,7 @@ class Eng47:
                         if (close > s.rtX if d == 1 else close < s.rtX): s.ph = 4; s.cont = 1
                         else: s.rtX = max(s.rtX, high) if d == 1 else min(s.rtX, low)
             elif s.ph == 6:
-                if cs == -d and ((H - O) if d == 1 else (O - L)) >= legE:
+                if not V409 and cs == -d and ((H - O) if d == 1 else (O - L)) >= legE:
                     s.nF += 1; s.dir = -d; s.ext = L if s.dir == 1 else H; s.ph = 3; s.nR += 1; s.rcl = high if s.dir == 1 else low; s.away = False; s.cont = 0
                 elif cs == d: s.ph = 3; s.nR += 1; s.rcl = high if d == 1 else low; s.away = False
                 elif newExt: s.ph = 2
