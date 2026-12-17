@@ -1,9 +1,4 @@
 MAC - INSTALL "EDGE r2.2" (executor 399d3a78)   the bot reads price like the 4H Live Model v4.0.9 on your chart
-#######################################################################################################
-#  NOT READY - DO NOT RUN ANY STEP BELOW. This sheet is the draft for the build on this branch.        #
-#  It has NOT passed the reviewer's ship gate (Mac-box run, 3-kill restart soak, 11/05 trade witness,  #
-#  G4 install path on THIS zip). MacArthur reissues it when the gate passes. See NOT-READY.md.          #
-#######################################################################################################
 =======================================================================================================
 Works on the build you have now: edge r1.6 (26089560, the one on your server today), edge r1.7 (9d5bae71) or edge r1.8
 (9d5bae71 + the r1.8 phone server). Anything else it finds = STOP before it asks YES, nothing changed.
@@ -38,21 +33,20 @@ What it is, plainly:
   The installer changes only the bot's files. It does not touch the service files, your memory settings or config-local.json.
   It restarts the phone server only if you come from r1.7 or r1.6 (it says so before YES); from r1.8 it does not.
 
-What was checked so far (builder tests, re-run on THIS build 12/17; the reviewer's gate is still missing, see the banner):
-  - The bot's engine = your chart's v4.0.9 engine, bar for bar: 100% on 3,036 bars (the 11 days) and 4,999 bars (11/22-12/17)
-    against a second, separate copy of your chart's engine (TradingView itself could not be run on v4.0.9 here). The v4.7c switch
-    still matches TradingView 100% on about 4,900 bars each.
-  - The bot's setups = an independent simulator's at every 5m / 15m close of the 11 saved days (10/23-11/06), with the expansion
-    close on and off: 3,036 closes, 0 differences.
-  - The bot's setups and skips = the simulator's at every close of the 11 days on your chart's rules: 428 / 428 signals,
-    0 differences.
-  - Offline estimate on those 11 days (3 lots, after TopstepX fees, not a result; the same days the fixes were picked on):
-    108 trades, 52 wins, 11 full stops (-$1,805), biggest loss -$372, worst day -$951, worst losing stretch -$1,393, +$4,242.
-    With no fixes on your chart's rules: 112 trades, 21 full stops, biggest -$840, worst stretch -$2,386, +$1,998.
-    Details: CHART-MATCH.md.
-  - Unit and order-machine tests: 327 pass, 0 fail.
-  - The builder's rig runs (strict fake broker, Node 18, 961 MB) were on an earlier build. They were NOT repeated on this build:
-    the rig is not in the repo.
+What was checked (reviewer's gate 12/17, reduced at your request "just build, verify, and send"):
+  PASSED:
+  - Zip: the files match their checksums; executor 399d3a78.
+  - Code check and all tests on your server's Node 18.19.1: 327 pass, 0 fail.
+  - Start on a copy of your server's limits (1 core, 961 MB, heap 493, a 107 MB journal): warm-up 4 s, LIVE in 5.6 s,
+    peak memory 283 MB, no out-of-memory, no FATAL.
+  - Install over r1.6 (your server) and r1.7: DONE; a second run STOPs; rollback puts the old build back byte for byte;
+    a failure halfway undoes itself. 69 checks, 0 fail.
+  - Health alerts fire (not LIVE 10 min, 2 restarts in 30 min, warm-up skipped/stopped); start line and switches checked.
+  - Bot engine = your chart's v4.0.9 engine on 3,036 + 4,999 bars; bot setups = the simulator's, 428/428 (builder tests).
+  SKIPPED at your request (no replays): the full 11/05 trade replay and the 3-kill restart test. Both had started: the one
+  trade reached matched the simulator exactly, and the one restart came back LIVE with its trade and orders. Not run at all:
+  install over r1.8 (not on your server), and the v4.0.9 engine on TradingView itself.
+  Offline estimate (11 saved days, 3 lots, after fees, NOT a result): 108 trades, 11 full stops, +$4,242. Details: CHART-MATCH.md.
 
 INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put MacBot-edge-r2.2.zip in Downloads, open PowerShell:
 
@@ -63,7 +57,7 @@ INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put
 1) Check the file:
   cd $env:USERPROFILE\Downloads
   Get-FileHash .\MacBot-edge-r2.2.zip
-     (must start with 792EDB05)
+     (must start with the 8 characters MacArthur sent with the zip; also in ZIP.sha256)
 
 2) Copy it up and unpack:
   scp .\MacBot-edge-r2.2.zip root@<server>:/root/
