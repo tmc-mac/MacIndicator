@@ -1,0 +1,132 @@
+DAYS 11: 2026-10-23..2026-11-06; 1m bars 15180; 5m bars 3036
+SIGNALS raw 82 (A 69, B 13)
+skip reasons (a signal can have several): Counter({'R<1.5': 71, 'late>1leg': 29, '<15min': 4, 'noT1': 1})
+passed filters before cap: 4
+stop width (pts) of passed signals: min 55.0, median 60.5, max 65.5; <=20: 0, <=30: 0, <=40: 0
+
+HEADLINE | variant | cap | n | win | net $ | $/trade | full stops | worst day | 95% CI net (day bootstrap) |
+| i | 20 | 0 | - | - | - | - | - | - |
+| i | 30 | 0 | - | - | - | - | - | - |
+| i | 40 | 0 | - | - | - | - | - | - |
+| i | none | 4 | 75% | +475 | +118.8 | 1 (25%) | -111 (11-05) | [-111, +1,170] |
+| ii | 20 | 0 | - | - | - | - | - | - |
+| ii | 30 | 0 | - | - | - | - | - | - |
+| ii | 40 | 0 | - | - | - | - | - | - |
+| ii | none | 4 | 75% | +544 | +135.9 | 1 (25%) | -111 (11-05) | [-111, +1,312] |
+
+SPLIT variant i cap 20
+| session=Asia | 0 | - | - | - | - | - | - |
+| session=London | 0 | - | - | - | - | - | - |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 0 | - | - | - | - | - | - |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter()
+SPLIT variant i cap 30
+| session=Asia | 0 | - | - | - | - | - | - |
+| session=London | 0 | - | - | - | - | - | - |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 0 | - | - | - | - | - | - |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter()
+SPLIT variant i cap 40
+| session=Asia | 0 | - | - | - | - | - | - |
+| session=London | 0 | - | - | - | - | - | - |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 0 | - | - | - | - | - | - |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter()
+SPLIT variant i cap none
+| session=Asia | 3 | 67% | +239 | +79.6 | 1 (33%) | -111 (11-05) | [-222, +765] |
+| session=London | 1 | 100% | +236 | +236.3 | 0 (0%) | +0 (10-23) | [+0, +709] |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 4 | 75% | +475 | +118.8 | 1 (25%) | -111 (11-05) | [-111, +1,170] |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter({'4Hclose': 2, 'T1': 1, 'full-stop': 1})
+SPLIT variant ii cap 20
+| session=Asia | 0 | - | - | - | - | - | - |
+| session=London | 0 | - | - | - | - | - | - |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 0 | - | - | - | - | - | - |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter()
+SPLIT variant ii cap 30
+| session=Asia | 0 | - | - | - | - | - | - |
+| session=London | 0 | - | - | - | - | - | - |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 0 | - | - | - | - | - | - |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter()
+SPLIT variant ii cap 40
+| session=Asia | 0 | - | - | - | - | - | - |
+| session=London | 0 | - | - | - | - | - | - |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 0 | - | - | - | - | - | - |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter()
+SPLIT variant ii cap none
+| session=Asia | 3 | 67% | +239 | +79.6 | 1 (33%) | -111 (11-05) | [-222, +765] |
+| session=London | 1 | 100% | +305 | +305.0 | 0 (0%) | +0 (10-23) | [+0, +915] |
+| session=NY | 0 | - | - | - | - | - | - |
+| session=Late(13-14 PT) | 0 | - | - | - | - | - | - |
+| kind=A | 4 | 75% | +544 | +135.9 | 1 (25%) | -111 (11-05) | [-111, +1,312] |
+| kind=B | 0 | - | - | - | - | - | - |
+exits: Counter({'4Hclose': 2, 'T1+T2': 1, 'full-stop': 1})
+
+4H anchor check: bot 4H Open levels equal to a 1m open at an 18:00-ET-anchored 4H boundary: 24 of 24
+BOT 4H Open trades on the same 11 days: n=24, net -59, win 62%, full stops 6
+BOT | 24 | 62% | -59 | -2.4 | 6 (25%) | -281 (10-29) | [-1,200, +1,095] |
+bot 4H Open trades whose 4H window had an engine A/B signal: 19 of 24; with a signal passing filters: 2
+  bot 2026-10-23 dir -1 h4o 29134.75 entry 29134.75 min_in4h 237 net +235 fs False | engine signal in window: yes
+  bot 2026-10-23 dir -1 h4o 29117.25 entry 29117.25 min_in4h 6 net -306 fs True | engine signal in window: yes
+  bot 2026-10-23 dir -1 h4o 29117.25 entry 29126.75 min_in4h 42 net +294 fs False | engine signal in window: yes
+  bot 2026-10-23 dir -1 h4o 29169.75 entry 29169.75 min_in4h 226 net -202 fs True | engine signal in window: yes
+  bot 2026-10-26 dir -1 h4o 29149 entry 29099.5 min_in4h 26 net +58 fs False | engine signal in window: yes
+  bot 2026-10-27 dir +1 h4o 29787.75 entry 29791.25 min_in4h 5 net +7 fs False | engine signal in window: no
+  bot 2026-10-27 dir +1 h4o 29787.75 entry 29788.5 min_in4h 45 net +47 fs False | engine signal in window: no
+  bot 2026-10-28 dir +1 h4o 29871.5 entry 29881 min_in4h 44 net +96 fs False | engine signal in window: yes
+  bot 2026-10-28 dir +1 h4o 29914 entry 29931.25 min_in4h 227 net +49 fs False | engine signal in window: yes
+  bot 2026-10-28 dir +1 h4o 29950 entry 29952.75 min_in4h 34 net -17 fs False | engine signal in window: yes
+  bot 2026-10-28 dir -1 h4o 29858.25 entry 29823.25 min_in4h 11 net +94 fs False | engine signal in window: yes
+  bot 2026-10-28 dir -1 h4o 29858.25 entry 29821.5 min_in4h 38 net +95 fs False | engine signal in window: yes
+  bot 2026-10-29 dir -1 h4o 29584.5 entry 29558.5 min_in4h 126 net -194 fs True | engine signal in window: yes
+  bot 2026-10-29 dir -1 h4o 29696.75 entry 29672.75 min_in4h 19 net +37 fs False | engine signal in window: yes (passed)
+  bot 2026-10-29 dir -1 h4o 29696.75 entry 29650.75 min_in4h 31 net -124 fs False | engine signal in window: yes (passed)
+  bot 2026-10-30 dir -1 h4o 28980 entry 28968.5 min_in4h 25 net -227 fs True | engine signal in window: no
+  bot 2026-11-02 dir +1 h4o 28776 entry 28780 min_in4h 21 net +76 fs False | engine signal in window: no
+  bot 2026-11-02 dir +1 h4o 28776 entry 28792.5 min_in4h 32 net +76 fs False | engine signal in window: no
+  bot 2026-11-02 dir +1 h4o 28771.5 entry 28777.25 min_in4h 137 net +43 fs False | engine signal in window: yes
+  bot 2026-11-02 dir +1 h4o 28771.5 entry 28788.25 min_in4h 167 net +76 fs False | engine signal in window: yes
+  bot 2026-11-02 dir +1 h4o 28771.5 entry 28788.25 min_in4h 192 net -31 fs False | engine signal in window: yes
+  bot 2026-11-04 dir -1 h4o 27730 entry 27719.75 min_in4h 31 net +75 fs False | engine signal in window: yes
+  bot 2026-11-04 dir -1 h4o 27730 entry 27705.75 min_in4h 45 net -163 fs True | engine signal in window: yes
+  bot 2026-11-04 dir -1 h4o 27730 entry 27708.75 min_in4h 62 net -154 fs True | engine signal in window: yes
+PER DAY net: day | bot 4H Open | engine i/30 | engine ii/30 | engine i/none | engine ii/none
+| 2026-10-23 | +21 | +0 | +0 | +0 | +0 |
+| 2026-10-26 | +58 | +0 | +0 | +0 | +0 |
+| 2026-10-27 | +54 | +0 | +0 | +0 | +0 |
+| 2026-10-28 | +317 | +0 | +0 | +0 | +0 |
+| 2026-10-29 | -281 | +0 | +0 | +236 | +305 |
+| 2026-10-30 | -227 | +0 | +0 | +176 | +176 |
+| 2026-11-02 | +241 | +0 | +0 | +0 | +0 |
+| 2026-11-03 | +0 | +0 | +0 | +0 | +0 |
+| 2026-11-04 | -241 | +0 | +0 | +0 | +0 |
+| 2026-11-05 | +0 | +0 | +0 | -111 | -111 |
+| 2026-11-06 | +0 | +0 | +0 | +174 | +174 |
+
+BIGGEST LOSERS variant i, cap none
+| 2026-11-04 19:20 PT | Asia | A | L | entry 28410.75 | stop 28355.75 (55.0) | T1 28646.25 PDC | full-stop 19:43 | -111 |
+| 2026-11-05 19:15 PT | Asia | A | S | entry 27074 | stop 27134.5 (60.5) | T1 26635.00 Daily Open | 4Hclose 23:00 | +174 |
+| 2026-10-29 19:25 PT | Asia | A | L | entry 28891.5 | stop 28834.25 (57.2) | T1 29111.00 PDL | 4Hclose 23:00 | +176 |
+| 2026-10-29 04:35 PT | London | A | S | entry 29670.75 | stop 29736.25 (65.5) | T1 29552.00 London Low | T1 06:32 | +236 |
+BIGGEST LOSERS variant ii, cap none
+| 2026-11-04 19:20 PT | Asia | A | L | entry 28410.75 | stop 28355.75 (55.0) | T1 28646.25 PDC | full-stop 19:43 | -111 |
+| 2026-11-05 19:15 PT | Asia | A | S | entry 27074 | stop 27134.5 (60.5) | T1 26635.00 Daily Open | 4Hclose 23:00 | +174 |
+| 2026-10-29 19:25 PT | Asia | A | L | entry 28891.5 | stop 28834.25 (57.2) | T1 29111.00 PDL | 4Hclose 23:00 | +176 |
+| 2026-10-29 04:35 PT | London | A | S | entry 29670.75 | stop 29736.25 (65.5) | T1 29552.00 London Low | T1+T2 06:34 | +305 |

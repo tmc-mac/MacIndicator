@@ -1,0 +1,92 @@
+X-13 (4H trend sets the template) OFFLINE ESTIMATE, 11 TradeDays 10/23-11/06, 1 MNQ $2/pt, $1.24 fees, no slippage, fill at 5m close, one position at a time
+trend flips (T changed sign) over the 11 days: 9; signals by T: {0: 2, 1: 24, -1: 62}
+signals from the wick rule: raw 22, eligible 1
+raw signals 88; eligible (not late, >=15 min left, has T1) 34 (A 29, B 5); stop on wrong side of entry (skipped): {}
+| stop | mgmt | n | T1-hit | win | net | $/trade | full stops | open-fail exits | worst day | 95% CI net |
+| a_4Hextreme | i | 33 | 64% | 70% | +869 | +26.3 | 0 (0%) | 9 | -118 (10-29) | [+134, +1,595] |
+| a_4Hextreme | ii | 32 | 62% | 66% | +959 | +30.0 | 0 (0%) | 9 | -169 (10-29) | [-2, +1,886] |
+| b_reclaimbar | i | 33 | 64% | 70% | +899 | +27.2 | 2 (6%) | 7 | -118 (10-29) | [+141, +1,647] |
+| b_reclaimbar | ii | 32 | 62% | 66% | +989 | +30.9 | 2 (6%) | 7 | -169 (10-29) | [+12, +1,957] |
+
+SPLIT a_4Hextreme / i   (n | T1-hit | win | net | $/tr | FS | open-fail | worst day | CI)
+| session=Asia | 9 | 67% | 78% | +410 | +45.6 | 0 (0%) | 1 | -107 (10-23) | [-72, +905] |
+| session=London | 14 | 50% | 50% | -73 | -5.2 | 0 (0%) | 7 | -253 (10-29) | [-782, +586] |
+| session=NY | 7 | 71% | 86% | +442 | +63.1 | 0 (0%) | 1 | -7 (10-29) | [+21, +1,107] |
+| session=Late(13-14 PT) | 3 | 100% | 100% | +90 | +29.9 | 0 (0%) | 0 | +0 (10-23) | [+0, +217] |
+| kind=A | 29 | 59% | 66% | +470 | +16.2 | 0 (0%) | 9 | -118 (10-29) | [-262, +1,207] |
+| kind=B | 4 | 100% | 100% | +399 | +99.8 | 0 (0%) | 0 | +0 (10-26) | [+0, +1,094] |
+| wick=True | 1 | 100% | 100% | +2 | +2.3 | 0 (0%) | 0 | +0 (10-23) | [+0, +7] |
+| wick=False | 32 | 62% | 69% | +867 | +27.1 | 0 (0%) | 9 | -118 (10-29) | [+134, +1,595] |
+| dir=1 | 6 | 67% | 67% | -19 | -3.2 | 0 (0%) | 1 | -92 (11-05) | [-277, +229] |
+| dir=-1 | 27 | 63% | 70% | +888 | +32.9 | 0 (0%) | 8 | -118 (10-29) | [+63, +1,728] |
+exits: {'T1': 21, 'open-fail': 9, '4Hclose': 3}
+adverse excursion before T1 (pts): T1-hit trades n=21 median 9.50 p90 27.50; all trades (to T1 or exit) median 17.50 p90 50.50
+stop width median 87.5 p90 292.5; T1 distance median 31.8 p90 118.8
+
+SPLIT a_4Hextreme / ii   (n | T1-hit | win | net | $/tr | FS | open-fail | worst day | CI)
+| session=Asia | 9 | 67% | 78% | +340 | +37.8 | 0 (0%) | 1 | -112 (10-23) | [-118, +812] |
+| session=London | 14 | 50% | 43% | -90 | -6.4 | 0 (0%) | 7 | -253 (10-29) | [-805, +598] |
+| session=NY | 7 | 71% | 86% | +612 | +87.4 | 0 (0%) | 1 | +0 (10-23) | [+66, +1,530] |
+| session=Late(13-14 PT) | 2 | 100% | 100% | +96 | +48.1 | 0 (0%) | 0 | +0 (10-23) | [+0, +284] |
+| kind=A | 29 | 59% | 62% | +436 | +15.0 | 0 (0%) | 9 | -169 (10-29) | [-358, +1,227] |
+| kind=B | 3 | 100% | 100% | +523 | +174.3 | 0 (0%) | 0 | +0 (10-26) | [+0, +1,440] |
+| wick=True | 1 | 100% | 100% | +1 | +0.5 | 0 (0%) | 0 | +0 (10-23) | [+0, +2] |
+| wick=False | 31 | 61% | 65% | +959 | +30.9 | 0 (0%) | 9 | -169 (10-29) | [-2, +1,886] |
+| dir=1 | 6 | 67% | 67% | -46 | -7.7 | 0 (0%) | 1 | -92 (11-05) | [-283, +160] |
+| dir=-1 | 26 | 62% | 65% | +1,006 | +38.7 | 0 (0%) | 8 | -169 (10-29) | [-32, +2,093] |
+exits: {'T1+BE': 11, 'open-fail': 9, '4Hclose': 3, 'T1+T2': 6, 'T1+4Hclose': 3}
+adverse excursion before T1 (pts): T1-hit trades n=20 median 10.25 p90 49.25; all trades (to T1 or exit) median 20.25 p90 50.50
+stop width median 87.5 p90 188.2; T1 distance median 33.0 p90 118.8
+
+SPLIT b_reclaimbar / i   (n | T1-hit | win | net | $/tr | FS | open-fail | worst day | CI)
+| session=Asia | 9 | 67% | 78% | +410 | +45.6 | 0 (0%) | 1 | -107 (10-23) | [-72, +905] |
+| session=London | 14 | 50% | 50% | -43 | -3.1 | 2 (14%) | 5 | -253 (10-29) | [-749, +601] |
+| session=NY | 7 | 71% | 86% | +442 | +63.1 | 0 (0%) | 1 | -7 (10-29) | [+21, +1,107] |
+| session=Late(13-14 PT) | 3 | 100% | 100% | +90 | +29.9 | 0 (0%) | 0 | +0 (10-23) | [+0, +217] |
+| kind=A | 29 | 59% | 66% | +500 | +17.2 | 2 (7%) | 7 | -118 (10-29) | [-222, +1,225] |
+| kind=B | 4 | 100% | 100% | +399 | +99.8 | 0 (0%) | 0 | +0 (10-26) | [+0, +1,094] |
+| wick=True | 1 | 100% | 100% | +2 | +2.3 | 0 (0%) | 0 | +0 (10-23) | [+0, +7] |
+| wick=False | 32 | 62% | 69% | +896 | +28.0 | 2 (6%) | 7 | -118 (10-29) | [+139, +1,647] |
+| dir=1 | 6 | 67% | 67% | +3 | +0.5 | 1 (17%) | 0 | -70 (11-05) | [-211, +234] |
+| dir=-1 | 27 | 63% | 70% | +896 | +33.2 | 1 (4%) | 7 | -118 (10-29) | [+73, +1,736] |
+exits: {'T1': 21, 'open-fail': 7, '4Hclose': 3, 'full-stop': 2}
+adverse excursion before T1 (pts): T1-hit trades n=21 median 9.50 p90 27.50; all trades (to T1 or exit) median 17.50 p90 49.25
+stop width median 49.2 p90 112.0; T1 distance median 31.8 p90 118.8
+
+SPLIT b_reclaimbar / ii   (n | T1-hit | win | net | $/tr | FS | open-fail | worst day | CI)
+| session=Asia | 9 | 67% | 78% | +340 | +37.8 | 0 (0%) | 1 | -112 (10-23) | [-118, +812] |
+| session=London | 14 | 50% | 43% | -60 | -4.3 | 2 (14%) | 5 | -253 (10-29) | [-769, +615] |
+| session=NY | 7 | 71% | 86% | +612 | +87.4 | 0 (0%) | 1 | +0 (10-23) | [+66, +1,530] |
+| session=Late(13-14 PT) | 2 | 100% | 100% | +96 | +48.1 | 0 (0%) | 0 | +0 (10-23) | [+0, +284] |
+| kind=A | 29 | 59% | 62% | +466 | +16.1 | 2 (7%) | 7 | -169 (10-29) | [-321, +1,240] |
+| kind=B | 3 | 100% | 100% | +523 | +174.3 | 0 (0%) | 0 | +0 (10-26) | [+0, +1,440] |
+| wick=True | 1 | 100% | 100% | +1 | +0.5 | 0 (0%) | 0 | +0 (10-23) | [+0, +2] |
+| wick=False | 31 | 61% | 65% | +988 | +31.9 | 2 (6%) | 7 | -169 (10-29) | [+12, +1,956] |
+| dir=1 | 6 | 67% | 67% | -24 | -4.1 | 1 (17%) | 0 | -70 (11-05) | [-211, +160] |
+| dir=-1 | 26 | 62% | 65% | +1,013 | +39.0 | 1 (4%) | 7 | -169 (10-29) | [-24, +2,097] |
+exits: {'T1+BE': 11, 'open-fail': 7, '4Hclose': 3, 'T1+T2': 6, 'full-stop': 2, 'T1+4Hclose': 3}
+adverse excursion before T1 (pts): T1-hit trades n=20 median 10.25 p90 49.25; all trades (to T1 or exit) median 20.25 p90 49.25
+stop width median 49.2 p90 101.5; T1 distance median 33.0 p90 118.8
+
+BIGGEST LOSERS a_4Hextreme / i
+| 2026-10-29 02:35 PT | London | A | S | entry 29648 | stop 29735.5 (87.5) | T1 29584.5 P4H Open | open-fail 02:55 | -107 |
+| 2026-11-05 03:55 PT | London | A | L | entry 28460.5 | stop 28388.0 (72.5) | T1 28465.5 London High | open-fail 04:10 | -92 |
+| 2026-10-29 02:20 PT | London | A | S | entry 29649.5 | stop 29735.5 (86.0) | T1 29584.5 P4H Open | open-fail 02:25 | -84 |
+| 2026-10-22 17:25 PT | Asia | A | S | entry 29076.25 | stop 29167.0 (90.75) | T1 29033.25 PDL | open-fail 17:35 | -81 |
+| 2026-10-28 02:35 PT | London | A | S | entry 29899.5 | stop 29990.0 (90.5) | T1 29890.75 London Low | open-fail 02:45 | -62 |
+| 2026-10-29 04:35 PT | London | A | S | entry 29670.75 | stop 29736.25 (65.5) | T1 29552 London Low | open-fail 06:10 | -62 |
+| 2026-10-27 01:35 PT | London | A | S | entry 29365.75 | stop 29419.5 (53.75) | T1 29317 P4H Low | open-fail 01:55 | -44 |
+| 2026-11-02 02:45 PT | London | A | S | entry 28753 | stop 28804.25 (51.25) | T1 28720 London Low | open-fail 03:00 | -41 |
+| 2026-10-22 22:40 PT | Asia | A | L | entry 29152.25 | stop 29087.25 (65.0) | T1 29212.25 Asia High | 4Hclose 23:00 | -35 |
+| 2026-10-29 12:15 PT | NY | A | S | entry 29451.75 | stop 29496.0 (44.25) | T1 29434.75 P4H Low | open-fail 12:20 | -31 |
+BIGGEST LOSERS b_reclaimbar / i
+| 2026-10-29 02:35 PT | London | A | S | entry 29648 | stop 29706.5 (58.5) | T1 29584.5 P4H Open | open-fail 02:55 | -107 |
+| 2026-10-29 02:20 PT | London | A | S | entry 29649.5 | stop 29730.75 (81.25) | T1 29584.5 P4H Open | open-fail 02:25 | -84 |
+| 2026-10-22 17:25 PT | Asia | A | S | entry 29076.25 | stop 29137.25 (61.0) | T1 29033.25 PDL | open-fail 17:35 | -81 |
+| 2026-11-05 03:55 PT | London | A | L | entry 28460.5 | stop 28426.0 (34.5) | T1 28465.5 London High | full-stop 04:01 | -70 |
+| 2026-10-29 04:35 PT | London | A | S | entry 29670.75 | stop 29719.5 (48.75) | T1 29552 London Low | open-fail 06:10 | -62 |
+| 2026-10-28 02:35 PT | London | A | S | entry 29899.5 | stop 29926.0 (26.5) | T1 29890.75 London Low | full-stop 02:42 | -54 |
+| 2026-10-27 01:35 PT | London | A | S | entry 29365.75 | stop 29419.5 (53.75) | T1 29317 P4H Low | open-fail 01:55 | -44 |
+| 2026-11-02 02:45 PT | London | A | S | entry 28753 | stop 28776.75 (23.75) | T1 28720 London Low | open-fail 03:00 | -41 |
+| 2026-10-22 22:40 PT | Asia | A | L | entry 29152.25 | stop 29117.25 (35.0) | T1 29212.25 Asia High | 4Hclose 23:00 | -35 |
+| 2026-10-29 12:15 PT | NY | A | S | entry 29451.75 | stop 29482.75 (31.0) | T1 29434.75 P4H Low | open-fail 12:20 | -31 |

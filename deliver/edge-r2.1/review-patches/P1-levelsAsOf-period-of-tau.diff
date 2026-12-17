@@ -1,0 +1,19 @@
+--- $S/r21/tree/lib/reclaim21.js	2026-12-11 21:28:51.853217142 +0000
++++ fix1/lib/reclaim21.js	2026-12-15 21:36:33.706378920 +0000
+@@ -56,12 +56,12 @@
+   const bars = m1.filter(b => b && Number.isFinite(b.t) && b.t + M1 <= tau);
+   const firstIn = (a, z) => { for (const b of bars) if (b.t >= a && b.t < z) return b; return null; };
+   const hl = (a, z) => { let h = null, l = null; for (const b of bars) if (b.t >= a && b.t < z) { h = h == null ? b.h : Math.max(h, b.h); l = l == null ? b.l : Math.min(l, b.l); } return h == null ? null : { h, l }; };
+-  const w = R.h4Window(tp);
+-  { const b = firstIn(w.start, tau); add('4H Open', b ? b.o : null); }
++  const w = R.h4Window(tau);   // the 4H that contains tau: at a 4H start the P4H is the candle that just closed (reviewer r2.1 MUST)
++  { const b = firstIn(w.start, tau) || (m1.find(x => x && x.t === w.start) || null); add('4H Open', b ? b.o : null); }   // at the 4H start: the trigger candle's own open (known at tau)
+   for (const [n, ms] of [['1H Open', H1], ['30m Open', 1800000], ['15m Open', M15]]) { const s = tp - (tp % ms), b = firstIn(s, tau); add(n, b ? b.o : null); }
+-  { const hs = tp - (tp % H1), x = hl(hs - H1, hs); if (x) { add('1H High', x.h); add('1H Low', x.l); } }   // the previous COMPLETED 1H (Mac 12/11)
++  { const hs = tau - (tau % H1), x = hl(hs - H1, hs); if (x) { add('1H High', x.h); add('1H Low', x.l); } }   // the last COMPLETED 1H before tau (Q4)   // the previous COMPLETED 1H (Mac 12/11)
+   { const p = p4hOf(candles, w.start); if (p) { add('P4H High', p.h); add('P4H Low', p.l); add('P4H Open', p.o); add('P4H Close', p.c); } }
+-  const td = R.tradeDay(tp), sess = { Asia: null, London: null, NY: null };
++  const td = R.tradeDay(tau), sess = { Asia: null, London: null, NY: null };
+   for (const b of bars) {
+     if (R.tradeDay(b.t) !== td) continue;
+     const m = R.ptMinutes(b.t), s = m >= 900 ? 'Asia' : m < 390 ? 'London' : m < 780 ? 'NY' : null;

@@ -1,0 +1,13 @@
+--- $S/r21/tree/tools/set-reclaim4h.sh	2026-12-11 21:48:10.974893966 +0000
++++ fix2/tools/set-reclaim4h.sh	2026-12-16 18:39:47.665434637 +0000
+@@ -63,7 +63,9 @@
+ case "$PLAN" in ERR*) echo "STOP: ${PLAN#ERR }. Nothing changed."; exit 1;; esac
+ if [ "$WANT" = show ]; then
+   echo "4H reclaim settings in $CFG:"; echo "$PLAN"
+-  grep -q "reclaim21Lib" "$D/live-executor.js" 2>/dev/null && echo "installed bot: edge r2.1 or newer (knows every switch above)" || grep -q "reclaim4hLib" "$D/live-executor.js" 2>/dev/null && echo "installed bot: edge r2.0 (knows mode, trendTemplate and legacySetups only)" || echo "installed bot: does NOT know reclaim4h / legacySetups (older than r2.0): such a line in config-local.json would stop it from starting"
++  if grep -q "reclaim21Lib" "$D/live-executor.js" 2>/dev/null; then echo "installed bot: edge r2.1 or newer (knows every switch above)"
++  elif grep -q "reclaim4hLib" "$D/live-executor.js" 2>/dev/null; then echo "installed bot: edge r2.0 (knows mode, trendTemplate and legacySetups only)"
++  else echo "installed bot: does NOT know reclaim4h / legacySetups (older than r2.0): such a line in config-local.json would stop it from starting"; fi
+   exit 0
+ fi
+ grep -q "reclaim21Lib" "$D/live-executor.js" 2>/dev/null || { echo "STOP: the installed bot is not edge r2.1 (install edge r2.1 first; for clear on an older bot edit the lines out by hand). Nothing changed."; exit 1; }
