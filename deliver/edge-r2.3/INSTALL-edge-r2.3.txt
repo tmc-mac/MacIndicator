@@ -1,0 +1,82 @@
+MAC - INSTALL "EDGE r2.3" (executor e65f24c5)   safety fixes on top of r2.2: the account pin, and no stuck market entry
+=======================================================================================================
+Works on the build you have now: edge r2.2 (executor 399d3a78) or edge r1.6 (26089560). Anything else it finds = STOP before
+it asks YES, nothing changed. <server> and <bot dir> are the ones you always use.
+
+What it is, plainly:
+  SAFETY ONLY over r2.2. Entries, exits, stops, sizing, targets and alerts are exactly r2.2's.
+  1. ACCOUNT PIN (the 12/17 problem). When PTX_ACCOUNT_ID is set in the bot's env file, the bot trades ONLY that account.
+     If that account is not active for your login, the bot REFUSES TO START: it prints "PTX_ACCOUNT_ID=... is not among
+     this login's active accounts - refusing to start" and the accounts it did find, and sends no order. r2.2 and older
+     took the only active account without looking at the pin; that is how it went LIVE on the Express account on 12/17.
+     PTX_ACCOUNT_ID empty or 0 = the old behaviour (one account: it takes it).
+  2. A market reclaim entry that has not filled 60 s after its close is cancelled (never chased). Journal row
+     reclaim4h_cancel, reason market-unfilled. Resting L2 / L3 limits are unchanged.
+  The start line now says "reclaim21-r2.3".
+  From r1.6 (if you never installed r2.2) you also get everything r2.2 brought: see INSTALL-edge-r2.2.txt; that part IS a
+  trading change, and the installer says so before YES.
+  The installer changes only the bot's files. It does not touch the service files, the env file, your memory settings or
+  config-local.json. From r2.2 it does not restart the phone server.
+
+What was checked (gate 12/18, "just build, verify, and send": no market replays):
+  - Zip: the files match their checksums; executor e65f24c5.
+  - Code check and all tests on your server's Node 18.19.1: 354 pass, 0 fail (r2.2's 327 + 27 new).
+  - Account pin: the real bot started against a stand-in broker in 9 cases, plus a refusal start on the server copy:
+    pin present = that account; pin missing with one account = REFUSES (r2.2 took the account: reproduced); pin missing
+    with several = refuses; pin 0 or empty with one account = takes it as before; no pin with several = refuses as before.
+  - 60 s cancel: tested on the real order machine: unfilled = cancelled at 60 s; a fill before (or during) the cancel is
+    kept and protected; it also works after a restart.
+  - Start on a copy of your server's limits (1 core, 961 MB, heap 493, a 107 MB journal): warm-up 3 s (1366 bars),
+    LIVE in 5.4 s, peak memory 307 MB, no out-of-memory, 12 min running.
+  - Install over r2.2 and r1.6: DONE; a second run STOPs; rollback puts the old build back byte for byte; a failure halfway
+    undoes itself. 68 checks, 0 fail.
+
+BEFORE YOU INSTALL (2 checks, read-only)
+ a) Your NY runner stop (sessionRunnerNy.stopPts) must be "none" or a number below 25:
+  ssh root@<server> "python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get(sys.argv[2]) or {}).get(sys.argv[3], sys.argv[4]))' <bot dir>/config-local.json sessionRunnerNy stopPts none"
+ b) The account pin. This prints the pinned id (only to your own screen):
+  ssh root@<server> "grep -H '^PTX_ACCOUNT_ID' /etc/mac-bot.env"
+     It must be the id of the account you WANT traded, as TopstepX shows it now (your practice account). If it is an old id,
+     r2.3 will refuse to start (safe, but not trading): fix the id first. If it prints nothing, send me that line.
+
+INSTALL ONLY WHEN FLAT in TopstepX (no MNQ position, no working MNQ orders). Put MacBot-edge-r2.3.zip in Downloads, open PowerShell:
+
+1) Check the file:
+  cd $env:USERPROFILE\Downloads
+  Get-FileHash .\MacBot-edge-r2.3.zip
+     (must start with the 8 characters MacArthur sent with the zip; also in ZIP.sha256)
+
+2) Copy it up and unpack:
+  scp .\MacBot-edge-r2.3.zip root@<server>:/root/
+  ssh root@<server> "mkdir -p /root/edge23 && cd /root/edge23 && python3 -m zipfile -e /root/MacBot-edge-r2.3.zip . && ls MacBot-edge-r2.3"
+
+3) Install (type YES when asked):
+  ssh -t root@<server> "cd /root/edge23/MacBot-edge-r2.3 && MACBOT_DIR=<bot dir> bash install-edge.sh tree"
+     It takes up to about 2 minutes after YES. You want at the end: "session stamp ... (executor e65f24c5" and "DONE".
+     KEEP THE ROLLBACK LINE IT PRINTS. It also prints which build it replaced ("baseline replaced: edge r2.2" or r1.6).
+     If it says STOP before YES, nothing was changed: send me the lines. Running it a second time always STOPs ("already on edge r2.3").
+     If a step fails halfway it undoes itself and prints UNDO then DONE on the old build: send me the lines.
+     If it ends with "ACCOUNT PIN: edge r2.3 is installed and REFUSED TO START": the pin is not an active account. On purpose
+     it does NOT go back to the old build (the old build would trade the only active account). The bot is stopped, no orders.
+     Fix the id in the env file (the "Found:" lines list the active ones), then:
+  ssh root@<server> "systemctl start mac-bot-live"
+     If the window closes or the connection drops DURING step 3, do NOT run it again. The bot may be STOPPED (not trading) until
+     we fix it. Run  ssh root@<server> "ls -d <bot dir>/../.edge23-backup-*"  and send me the output at once.
+
+4) Check (wait 2 min):
+  ssh root@<server> "journalctl -u mac-bot-live --since '-5 min' --no-pager | grep -E 'session stamp|\[reclaim4h\]|Confirmed LIVE|Entering live loop|refusing|FATAL' | tail -8"
+     You want: "Confirmed LIVE mode against account <your practice account>", "executor e65f24c5", the line
+     "[reclaim4h] reclaim21-r2.3 (engine r21): 4H reclaim setups LIVE; ...", "Entering live loop", no "refusing", no FATAL.
+     Check the account name in "Confirmed LIVE mode against account" is the one you want. Watch the first session live as always.
+
+SWITCHES: unchanged from r2.2 (tools/set-reclaim4h.sh; see INSTALL-edge-r2.2.txt). Flat only, except show.
+
+ROLLBACK (flat first). The backup folder remembers which build it replaced and puts back exactly that one.
+  WARNING: r2.2 and r1.6 do NOT check the pin when only one account is active: they take it. Make sure the only active
+  account is the one you want, or do not roll back.
+  Back to r2.2: no clear needed (r2.2 knows every switch line).
+  Back to r1.6: if you ever used set-reclaim4h.sh (anything but show), FIRST run
+  ssh -t root@<server> "MACBOT_DIR=<bot dir> bash <bot dir>/tools/set-reclaim4h.sh clear"
+  because r1.6 refuses to start with those lines (the rollback stops by itself and says so, nothing changed). Then:
+  ssh -t root@<server> "bash <BACKUP-FOLDER>/rollback-edge.sh <BACKUP-FOLDER>"
+  (the exact line, with the folder filled in, is the one step 3 printed).
