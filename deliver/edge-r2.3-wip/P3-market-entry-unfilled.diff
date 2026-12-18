@@ -1,0 +1,14 @@
+--- a/tree/live-executor.js	2026-12-17 23:36:19.212613903 +0000
++++ b/tree/live-executor.js	2026-12-17 23:36:19.230480964 +0000
+@@ -4111,6 +4111,11 @@
+   // the L2 / L3 resting limit: the spec's cancel rules, every poll (windows, news, pause and the daily stop are the order machine's own pending cancels)
+   async function rc21Pending(now, D, b15, stale = false) {
+     const sm = stateMachine, r = sm.rc4; if (!r || !r.v21 || sm.phase !== 'PENDING_ENTRY' || sm.desynced) return null;
++    if (r.armT == null) {   // reviewer r2.2 P3: a MARKET reclaim entry (a marketable limit) that did not fill at once is never a resting order: cancel it 60 s after its close (a fill wins)
++      if (now - (r.closeAt || 0) < 60000) return 'resting';
++      log(`  [reclaim4h] the ${r.setup} market entry @ ${r.entryRef} did not fill within 60 s of its close: cancelling it, not chased.`);
++      return sm.cancelPendingRc4('market-unfilled');
++    }
+     let h = -Infinity, l = Infinity; for (const b of D.m1) if (b.t + 60000 > r.armT) { h = Math.max(h, b.h); l = Math.min(l, b.l); }
+     try { if (livePx && Number.isFinite(livePx.price) && now - livePx.t < 60000) { h = Math.max(h, livePx.price); l = Math.min(l, livePx.price); } } catch (e) { /* bars only */ }
+     const last = b15.filter(b => b.t + M15R <= now).at(-1), c = last && !stale ? rc21Ctx(D, b15, last.t + M15R) : null;   // stale bars: the next-level and late4h checks still run (r2.1 review NIT); the direction waits

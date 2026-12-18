@@ -1,0 +1,22 @@
+--- a/tree/live-executor.js
++++ b/tree/live-executor.js
+@@ -2222,7 +2222,18 @@
+     // CLOSED (refuse to start) rather than silently picking a default, same
+     // spirit as the original prompts: never guess which account to trade.
+     const interactive = !!process.stdin.isTTY;
+-    if (accounts.length === 1) {
++    const pinnedId = process.env.PTX_ACCOUNT_ID;
++    if (pinnedId && String(pinnedId) !== '0') {
++      // ACCT-PIN (12/18): an account id in the env file is a hard pin. If that account is not among the login's
++      // active accounts, refuse to start; never fall back to the only (or first) account. On 12/17 the pinned PRAC id
++      // had been replaced and the bot started on the single remaining account, an Express funded account.
++      account = accounts.find(a => String(a.id) === String(pinnedId)) || null;
++      if (!account) {
++        console.error(`PTX_ACCOUNT_ID=${pinnedId} is not among this login's active accounts — refusing to start. Found:`);
++        accounts.forEach(a => console.error(`  id=${a.id}  name=${a.name || '(unnamed)'}  balance=${a.balance ?? 'unknown'}`));
++        process.exit(1);
++      }
++    } else if (accounts.length === 1) {
+       account = accounts[0];
+     } else if (interactive) {
+       console.log('\nMultiple active accounts found:');
