@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-12T18:18:22Z",
+  "generatedAt": "2026-12-19T18:18:10Z",
   "tradeDay": "2026-11-23",
   "data": {
     "lastSlice": "2026-11-23/slice-1405",
@@ -1269,15 +1269,26 @@
   ],
   "waitingOnMac": [
     {
+      "id": "R-12",
+      "text": "Install edge r2.3 when flat (account pin: refuses a wrong or missing account)",
+      "recommendation": "Install r2.3; undo with the rollback line it prints."
+    },
+    {
       "id": "R-10",
-      "text": "The journal upload is off: no TradeDay since 11/23 can be measured (bot now on the $150K practice account, 12/11)",
+      "text": "The journal upload is off: no TradeDay since 11/23 can be measured",
       "recommendation": "Have MacMillionz restart the journal upload for the practice account."
+    },
+    {
+      "id": "R-12b",
+      "text": "Check the Express account's TopstepX trade history for bot orders on 12/17 20:15-23:05 PT",
+      "recommendation": "Look in TopstepX and tell MacArthur."
     }
   ],
   "flags": [],
   "weekly": {
     "week": "2026-W50",
     "file": "office/reviews/weekly/2026-W50.md",
-    "summary": "No data this week (upload off). Nothing to decide on evidence; reclaim bot r2.1 in its checks."
+    "summary": "No data this week (upload off). Nothing to decide on evidence; reclaim bot r2.1 in its checks.",
+    "latest": "office/reviews/weekly/2026-W51.md"
   }
 }
