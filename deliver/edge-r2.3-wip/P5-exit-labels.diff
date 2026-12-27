@@ -1,0 +1,29 @@
+--- a/lib/phoneSnapshot.js	2026-12-27 22:30:37.339963961 +0000
++++ b/lib/phoneSnapshot.js	2026-12-27 22:30:47.492312878 +0000
+@@ -35,7 +35,7 @@
+ function buildView() { return build ? { ...build } : null; }
+ 
+ // ---- exit reasons: from the trade_manage rows (and manual_flatten rows) each journalId already writes ----
+-const EXIT_ROW_CODES = new Set(['TP1_FILLED', 'TP2_OR_BE', 'RUNNER_STOPPED', 'STOP_FILLED', 'POSITION_CLOSED', 'PROFIT_LOCK_CASH', 'MARKET_EXIT', 'SMART_HOLD_EXIT', 'TIME_STOP',
++const EXIT_ROW_CODES = new Set(['LEVEL_FAILED_EXIT', 'RECLAIM_FAILED_EXIT', 'TP1_FILLED', 'TP2_OR_BE', 'RUNNER_STOPPED', 'STOP_FILLED', 'POSITION_CLOSED', 'PROFIT_LOCK_CASH', 'MARKET_EXIT', 'SMART_HOLD_EXIT', 'TIME_STOP',
+   'NO_PROGRESS_EXIT', 'NO_PROGRESS_ABANDONED', 'LEVEL_LOSS_EXIT', 'LEVEL_LOSS_ABANDONED', 'EARLY_ADVERSE_EXIT', 'EARLY_ADVERSE_ABANDONED', 'SESSION_FLATTEN', 'MORNING_FLATTEN', 'MANUAL_FLATTEN', 'FLATTEN_CONFIRMED']);
+ const byJid = new Map();
+ // edge r1.2: the entry fill the bot OBSERVED, per journalId, from the same note that writes the journal's journal_receipt FILL_OBSERVED row
+@@ -86,7 +86,7 @@
+   if (r.some(y => y.k === k)) return;   // the same row from the file seed and the live feed counts once
+   x.k = k; let i = r.length; while (i > 0 && r[i - 1].t > x.t) i--; r.splice(i, 0, x); if (r.length > 60) r.shift();
+ }
+-// exitReason: TP1 | TP2 | RUNNER_STOP | STOP | NO_PROGRESS | EARLY_EXIT (edge r1) | SESSION_CLOSE | MORNING_HOLD | LEVEL_LOSS | MANUAL_FLATTEN | UNKNOWN; exitCode = the deciding journal code.
++// exitReason: TP1 | TP2 | RUNNER_STOP | STOP | NO_PROGRESS | EARLY_EXIT (edge r1) | SESSION_CLOSE | MORNING_HOLD | LEVEL_LOSS | LEVEL_FAILED | RECLAIM_FAILED (edge r2.4) | MANUAL_FLATTEN | UNKNOWN; exitCode = the deciding journal code.
+ // RUNNER_STOP = any stop that closed contracts after TP1 (break-even or trailing). A forced exit (no-progress, level loss, session, morning, manual) wins
+ // over the legs, unless its own ABANDONED row follows. TIME_STOP / SMART_HOLD_EXIT / PROFIT_LOCK_CASH before TP1 have no name in the list: UNKNOWN + exitCode.
+ function exitReasonOf(journalId, opts = {}) {
+@@ -104,6 +104,8 @@
+       case 'SMART_HOLD_EXIT': case 'TIME_STOP': forced = { exitReason: 'UNKNOWN', exitCode: x.code }; break;
+       case 'NO_PROGRESS_EXIT': forced = { exitReason: 'NO_PROGRESS', exitCode: x.code }; break;
+       case 'LEVEL_LOSS_EXIT': forced = { exitReason: 'LEVEL_LOSS', exitCode: x.code }; break;
++      case 'LEVEL_FAILED_EXIT': forced = { exitReason: 'LEVEL_FAILED', exitCode: x.code }; break;     // edge r2.4 (exit attribution): the r2.1 reclaim 5m level exit
++      case 'RECLAIM_FAILED_EXIT': forced = { exitReason: 'RECLAIM_FAILED', exitCode: x.code }; break; // edge r2.4: the r2.1 reclaim-failed exit (5m close back through the reclaimed open)
+       case 'EARLY_ADVERSE_EXIT': forced = { exitReason: 'EARLY_EXIT', exitCode: x.code }; break;   // edge r1
+       case 'EARLY_ADVERSE_ABANDONED': if (forced && forced.exitReason === 'EARLY_EXIT') forced = null; break;
+       case 'NO_PROGRESS_ABANDONED': if (forced && forced.exitReason === 'NO_PROGRESS') forced = null; break;
