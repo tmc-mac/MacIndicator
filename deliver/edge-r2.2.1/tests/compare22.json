@@ -1,0 +1,422 @@
+[
+ {
+  "name": "BASE r2.2 (priceAction, ltfOpens journal, favor off, sweeps trade)",
+  "switches": {
+   "SIM_DIR": "priceAction",
+   "SIM_FAVOR": "off",
+   "SIM_LTF": "journal",
+   "SIM_SWEEP": "trade",
+   "SIM_YIELD": "on",
+   "SIM_ASOF": "tau",
+   "SIM_IND": "on"
+  },
+  "total": {
+   "n": 196,
+   "full": 35,
+   "usd": 1202.0,
+   "win": 82
+  },
+  "per": {
+   "L1": {
+    "n": 99,
+    "full": 5,
+    "usd": 1486.5,
+    "win": 37
+   },
+   "L1b": {
+    "n": 4,
+    "full": 0,
+    "usd": 5.5,
+    "win": 3
+   },
+   "L2": {
+    "n": 16,
+    "full": 6,
+    "usd": -112.5,
+    "win": 6
+   },
+   "L3": {
+    "n": 11,
+    "full": 5,
+    "usd": -554.0,
+    "win": 3
+   },
+   "L4": {
+    "n": 66,
+    "full": 19,
+    "usd": 376.5,
+    "win": 33
+   }
+  },
+  "days": 11
+ },
+ {
+  "name": "directionSource p4h",
+  "switches": {
+   "SIM_DIR": "p4h",
+   "SIM_FAVOR": "off",
+   "SIM_LTF": "journal",
+   "SIM_SWEEP": "trade",
+   "SIM_YIELD": "on",
+   "SIM_ASOF": "tau",
+   "SIM_IND": "on"
+  },
+  "total": {
+   "n": 236,
+   "full": 70,
+   "usd": -500.5,
+   "win": 94
+  },
+  "per": {
+   "L1": {
+    "n": 75,
+    "full": 13,
+    "usd": 905.5,
+    "win": 25
+   },
+   "L1b": {
+    "n": 1,
+    "full": 0,
+    "usd": -148.5,
+    "win": 0
+   },
+   "L2": {
+    "n": 18,
+    "full": 6,
+    "usd": -134.5,
+    "win": 8
+   },
+   "L3": {
+    "n": 10,
+    "full": 5,
+    "usd": -1104.0,
+    "win": 0
+   },
+   "L4": {
+    "n": 129,
+    "full": 46,
+    "usd": 70.5,
+    "win": 59
+   },
+   "L5": {
+    "n": 3,
+    "full": 0,
+    "usd": -89.5,
+    "win": 2
+   }
+  },
+  "days": 11
+ },
+ {
+  "name": "entryOnFavorClose on",
+  "switches": {
+   "SIM_DIR": "priceAction",
+   "SIM_FAVOR": "on",
+   "SIM_LTF": "journal",
+   "SIM_SWEEP": "trade",
+   "SIM_YIELD": "on",
+   "SIM_ASOF": "tau",
+   "SIM_IND": "on"
+  },
+  "total": {
+   "n": 166,
+   "full": 27,
+   "usd": 2214.0,
+   "win": 79
+  },
+  "per": {
+   "L1": {
+    "n": 68,
+    "full": 3,
+    "usd": 1605.0,
+    "win": 32
+   },
+   "L1b": {
+    "n": 4,
+    "full": 0,
+    "usd": -241.0,
+    "win": 2
+   },
+   "L2": {
+    "n": 16,
+    "full": 2,
+    "usd": -52.5,
+    "win": 6
+   },
+   "L3": {
+    "n": 9,
+    "full": 4,
+    "usd": -770.5,
+    "win": 1
+   },
+   "L4": {
+    "n": 69,
+    "full": 18,
+    "usd": 1673.0,
+    "win": 38
+   }
+  },
+  "days": 11
+ },
+ {
+  "name": "ltfOpens trade",
+  "switches": {
+   "SIM_DIR": "priceAction",
+   "SIM_FAVOR": "off",
+   "SIM_LTF": "trade",
+   "SIM_SWEEP": "trade",
+   "SIM_YIELD": "on",
+   "SIM_ASOF": "tau",
+   "SIM_IND": "on"
+  },
+  "total": {
+   "n": 201,
+   "full": 33,
+   "usd": 1915.5,
+   "win": 86
+  },
+  "per": {
+   "L1": {
+    "n": 100,
+    "full": 5,
+    "usd": 1885.0,
+    "win": 39
+   },
+   "L1b": {
+    "n": 5,
+    "full": 0,
+    "usd": 111.0,
+    "win": 4
+   },
+   "L2": {
+    "n": 15,
+    "full": 5,
+    "usd": 33.0,
+    "win": 6
+   },
+   "L3": {
+    "n": 10,
+    "full": 5,
+    "usd": -702.5,
+    "win": 2
+   },
+   "L4": {
+    "n": 71,
+    "full": 18,
+    "usd": 589.0,
+    "win": 35
+   }
+  },
+  "days": 11
+ },
+ {
+  "name": "sweepSetups record (variant)",
+  "switches": {
+   "SIM_DIR": "priceAction",
+   "SIM_FAVOR": "off",
+   "SIM_LTF": "journal",
+   "SIM_SWEEP": "record",
+   "SIM_YIELD": "on",
+   "SIM_ASOF": "tau",
+   "SIM_IND": "on"
+  },
+  "total": {
+   "n": 152,
+   "full": 25,
+   "usd": 2565.0,
+   "win": 57
+  },
+  "per": {
+   "L1": {
+    "n": 93,
+    "full": 3,
+    "usd": 2485.0,
+    "win": 36
+   },
+   "L1b": {
+    "n": 8,
+    "full": 0,
+    "usd": -402.0,
+    "win": 4
+   },
+   "L2": {
+    "n": 22,
+    "full": 9,
+    "usd": 297.5,
+    "win": 8
+   },
+   "L3": {
+    "n": 29,
+    "full": 13,
+    "usd": 184.5,
+    "win": 9
+   }
+  },
+  "days": 11
+ },
+ {
+  "name": "indicatorLevels off",
+  "switches": {
+   "SIM_DIR": "priceAction",
+   "SIM_FAVOR": "off",
+   "SIM_LTF": "journal",
+   "SIM_SWEEP": "trade",
+   "SIM_YIELD": "on",
+   "SIM_ASOF": "tau",
+   "SIM_IND": "off"
+  },
+  "total": {
+   "n": 196,
+   "full": 35,
+   "usd": 904.0,
+   "win": 82
+  },
+  "per": {
+   "L1": {
+    "n": 99,
+    "full": 5,
+    "usd": 1188.5,
+    "win": 37
+   },
+   "L1b": {
+    "n": 4,
+    "full": 0,
+    "usd": 5.5,
+    "win": 3
+   },
+   "L2": {
+    "n": 16,
+    "full": 6,
+    "usd": -112.5,
+    "win": 6
+   },
+   "L3": {
+    "n": 11,
+    "full": 5,
+    "usd": -554.0,
+    "win": 3
+   },
+   "L4": {
+    "n": 66,
+    "full": 19,
+    "usd": 376.5,
+    "win": 33
+   }
+  },
+  "days": 11
+ },
+ {
+  "name": "r2.1 + review fixes (p4h, ltf trade, r2.1 levels, as-of tau, limit yields)",
+  "switches": {
+   "SIM_DIR": "p4h",
+   "SIM_FAVOR": "off",
+   "SIM_LTF": "trade",
+   "SIM_SWEEP": "trade",
+   "SIM_YIELD": "on",
+   "SIM_ASOF": "tau",
+   "SIM_IND": "off"
+  },
+  "total": {
+   "n": 241,
+   "full": 66,
+   "usd": -357.5,
+   "win": 97
+  },
+  "per": {
+   "L1": {
+    "n": 74,
+    "full": 12,
+    "usd": 1129.5,
+    "win": 27
+   },
+   "L1b": {
+    "n": 1,
+    "full": 0,
+    "usd": -148.5,
+    "win": 0
+   },
+   "L2": {
+    "n": 19,
+    "full": 7,
+    "usd": 7.5,
+    "win": 8
+   },
+   "L3": {
+    "n": 11,
+    "full": 5,
+    "usd": -841.0,
+    "win": 1
+   },
+   "L4": {
+    "n": 133,
+    "full": 42,
+    "usd": -415.5,
+    "win": 59
+   },
+   "L5": {
+    "n": 3,
+    "full": 0,
+    "usd": -89.5,
+    "win": 2
+   }
+  },
+  "days": 11
+ },
+ {
+  "name": "r2.1 levels / as-of / limit (p4h, ltf trade, r2.1 levels, as-of tau-1, limit blocks; T1 > 4 ticks)",
+  "switches": {
+   "SIM_DIR": "p4h",
+   "SIM_FAVOR": "off",
+   "SIM_LTF": "trade",
+   "SIM_SWEEP": "trade",
+   "SIM_YIELD": "off",
+   "SIM_ASOF": "tp",
+   "SIM_IND": "off"
+  },
+  "total": {
+   "n": 238,
+   "full": 72,
+   "usd": -4094.5,
+   "win": 89
+  },
+  "per": {
+   "L1": {
+    "n": 71,
+    "full": 11,
+    "usd": 965.0,
+    "win": 26
+   },
+   "L1b": {
+    "n": 2,
+    "full": 0,
+    "usd": 131.5,
+    "win": 1
+   },
+   "L2": {
+    "n": 19,
+    "full": 6,
+    "usd": 117.0,
+    "win": 8
+   },
+   "L3": {
+    "n": 9,
+    "full": 2,
+    "usd": -791.5,
+    "win": 1
+   },
+   "L4": {
+    "n": 134,
+    "full": 53,
+    "usd": -4427.0,
+    "win": 51
+   },
+   "L5": {
+    "n": 3,
+    "full": 0,
+    "usd": -89.5,
+    "win": 2
+   }
+  },
+  "days": 11
+ }
+]
